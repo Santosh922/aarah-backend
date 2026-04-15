@@ -1,0 +1,21 @@
+package com.aarah.backend.favorite.service;
+
+import com.aarah.backend.favorite.dto.FavoriteRequest;
+import com.aarah.backend.favorite.dto.FavoriteResponse;
+import com.aarah.backend.favorite.dto.WishlistItemResponse;
+
+/**
+ * Wishlist operations.
+ */
+public interface FavoriteService {
+
+    FavoriteResponse add(Long authenticatedUserId, FavoriteRequest request);
+
+    /**
+     * Lists current user's wishlist.
+     *
+     * @param userId authenticated user id
+     * @return wishlist rows
+     */
+    java.util.List<WishlistItemResponse> listByUser(Long userId);
+}

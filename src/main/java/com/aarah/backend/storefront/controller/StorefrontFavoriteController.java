@@ -1,0 +1,44 @@
+package com.aarah.backend.storefront.controller;
+
+import com.aarah.backend.favorite.dto.FavoriteRequest;
+import com.aarah.backend.favorite.dto.FavoriteResponse;
+import com.aarah.backend.favorite.dto.WishlistItemResponse;
+import com.aarah.backend.favorite.service.FavoriteService;
+import com.aarah.backend.user.entity.User;
+import com.aarah.backend.user.repository.UserRepository;
+import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * Wishlist persistence.
+ */
+@RestController
+@RequestMapping("/api/storefront/favorites")
+public class StorefrontFavoriteController {
+
+    private final FavoriteService favoriteService;
+    private final UserRepository userRepository;
+
+    public StorefrontFavoriteController(FavoriteService favoriteService, UserRepository userRepository) {
+        this.favoriteService = favoriteService;
+        this.userRepository = userRepository;
+    }
+
+    @PostMapping
+    public FavoriteResponse add(@Valid @RequestBody FavoriteRequest request, Authentication authentication) {
+        User u = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        return favoriteService.add(u.getId(), request);
+    }
+
+    /**
+     * Returns the current user's wishlist.
+     */
+    @GetMapping("/wishlist")
+    public java.util.List<WishlistItemResponse> wishlist(Authentication authentication) {
+        User u = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        return favoriteService.listByUser(u.getId());
+    }
+}
