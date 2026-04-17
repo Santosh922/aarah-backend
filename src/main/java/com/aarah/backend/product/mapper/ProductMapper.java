@@ -43,6 +43,13 @@ public class ProductMapper {
             );
         }
 
+        var variantDtos = product.getSizes() == null
+                ? List.<com.aarah.backend.product.dto.ProductSizeResponse>of()
+                : product.getSizes().stream()
+                .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
+                .map(ProductSizeMapper::toResponse)
+                .toList();
+
         return new ProductResponse(
                 product.getId(),
                 product.getName(),
@@ -73,7 +80,7 @@ public class ProductMapper {
                         product.getSeoKeywords(),
                         product.getSeoSlug()
                 ),
-                List.of(),
+                variantDtos,
                 List.of()
         );
     }
