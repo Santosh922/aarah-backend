@@ -81,6 +81,24 @@ public class Order {
     @Column(name = "total_amount", nullable = false)
     private BigDecimal totalAmount;
 
+    /**
+     * Merchandise total after discounts (excluding shipping). Null on legacy rows before this column existed.
+     */
+    @Column(name = "merchandise_total")
+    private BigDecimal merchandiseTotal;
+
+    /**
+     * Shipping charged on this order. Null on legacy rows.
+     */
+    @Column(name = "shipping_amount")
+    private BigDecimal shippingAmount;
+
+    /**
+     * Coupon applied at checkout (usage counted after payment success). Null if no coupon.
+     */
+    @Column(name = "applied_discount_id")
+    private Long appliedDiscountId;
+
     /* ==================== SHIPPING ADDRESS SNAPSHOT ==================== */
 
     /**
@@ -217,6 +235,30 @@ public class Order {
 
     public void setTotalAmount(BigDecimal totalAmount) {
         this.totalAmount = totalAmount;
+    }
+
+    public BigDecimal getMerchandiseTotal() {
+        return merchandiseTotal;
+    }
+
+    public void setMerchandiseTotal(BigDecimal merchandiseTotal) {
+        this.merchandiseTotal = merchandiseTotal;
+    }
+
+    public BigDecimal getShippingAmount() {
+        return shippingAmount;
+    }
+
+    public void setShippingAmount(BigDecimal shippingAmount) {
+        this.shippingAmount = shippingAmount;
+    }
+
+    public Long getAppliedDiscountId() {
+        return appliedDiscountId;
+    }
+
+    public void setAppliedDiscountId(Long appliedDiscountId) {
+        this.appliedDiscountId = appliedDiscountId;
     }
 
     public String getShippingFirstName() {

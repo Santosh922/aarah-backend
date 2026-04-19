@@ -46,6 +46,8 @@ public final class OrderMapper {
         response.setStatus(order.getStatus());
         response.setPaymentStatus(order.getPaymentStatus());
         response.setTotalAmount(order.getTotalAmount());
+        response.setMerchandiseTotal(order.getMerchandiseTotal());
+        response.setShippingAmount(order.getShippingAmount());
         response.setCreatedAt(order.getCreatedAt());
 
         // Shipping details

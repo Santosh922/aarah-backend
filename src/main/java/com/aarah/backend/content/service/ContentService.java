@@ -18,7 +18,11 @@ public interface ContentService {
 
     void deleteBanner(Long id);
 
-    List<BannerResponse> listBannersStorefront();
+    /**
+     * Storefront banners. When {@code position} is null or blank, returns all active banners.
+     * Otherwise returns active banners for that placement only (invalid position → empty list).
+     */
+    List<BannerResponse> listBannersStorefront(String position);
 
     List<InstagramResponse> listInstagramAdmin();
 

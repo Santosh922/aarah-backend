@@ -11,4 +11,6 @@ import java.util.List;
 public interface BannerRepository extends JpaRepository<Banner, Long> {
 
     List<Banner> findByActiveIsTrueOrderBySortOrderAsc();
+
+    List<Banner> findByActiveIsTrueAndPositionOrderBySortOrderAsc(String position);
 }

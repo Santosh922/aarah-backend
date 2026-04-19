@@ -37,6 +37,12 @@ public class AdminBannerController {
         return contentService.patchBanner(request);
     }
 
+    @PatchMapping("/{id}")
+    public BannerResponse patchById(@PathVariable Long id, @RequestBody BannerPatchRequest request) {
+        request.setId(id);
+        return contentService.patchBanner(request);
+    }
+
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
         contentService.deleteBanner(id);

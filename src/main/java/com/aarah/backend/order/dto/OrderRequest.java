@@ -19,6 +19,11 @@ public class OrderRequest {
     private Long addressId;
 
     /**
+     * Optional coupon code — evaluated against the current cart before the order is placed.
+     */
+    private String discountCode;
+
+    /**
      * Default constructor.
      */
     public OrderRequest() {
@@ -30,5 +35,13 @@ public class OrderRequest {
 
     public void setAddressId(Long addressId) {
         this.addressId = addressId;
+    }
+
+    public String getDiscountCode() {
+        return discountCode;
+    }
+
+    public void setDiscountCode(String discountCode) {
+        this.discountCode = discountCode;
     }
 }

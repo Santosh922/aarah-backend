@@ -6,6 +6,13 @@ import com.aarah.backend.cart.entity.Cart;
 import com.aarah.backend.cart.entity.CartItem;
 import com.aarah.backend.cart.repository.CartItemRepository;
 import com.aarah.backend.cart.repository.CartRepository;
+import com.aarah.backend.discount.engine.DiscountApplicationResult;
+import com.aarah.backend.discount.engine.DiscountCartLine;
+import com.aarah.backend.discount.engine.DiscountEngine;
+import com.aarah.backend.discount.entity.Discount;
+import com.aarah.backend.discount.repository.DiscountRepository;
+import com.aarah.backend.discount.service.DiscountRedemptionService;
+import com.aarah.backend.shipping.ShippingCostService;
 import com.aarah.backend.exception.BadRequestException;
 import com.aarah.backend.exception.ResourceNotFoundException;
 import com.aarah.backend.exception.UnauthorizedException;
@@ -31,9 +38,11 @@ import com.aarah.backend.user.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +62,10 @@ public class OrderServiceImpl implements OrderService {
     private final AddressRepository addressRepository;
     private final UserRepository userRepository;
     private final ProductSizeRepository productSizeRepository;
+    private final DiscountEngine discountEngine;
+    private final DiscountRepository discountRepository;
+    private final ShippingCostService shippingCostService;
+    private final DiscountRedemptionService discountRedemptionService;
 
     /**
      * Constructs the service with required repositories.
@@ -63,7 +76,11 @@ public class OrderServiceImpl implements OrderService {
                             CartItemRepository cartItemRepository,
                             AddressRepository addressRepository,
                             UserRepository userRepository,
-                            ProductSizeRepository productSizeRepository) {
+                            ProductSizeRepository productSizeRepository,
+                            DiscountEngine discountEngine,
+                            DiscountRepository discountRepository,
+                            ShippingCostService shippingCostService,
+                            DiscountRedemptionService discountRedemptionService) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.cartRepository = cartRepository;
@@ -71,6 +88,10 @@ public class OrderServiceImpl implements OrderService {
         this.addressRepository = addressRepository;
         this.userRepository = userRepository;
         this.productSizeRepository = productSizeRepository;
+        this.discountEngine = discountEngine;
+        this.discountRepository = discountRepository;
+        this.shippingCostService = shippingCostService;
+        this.discountRedemptionService = discountRedemptionService;
     }
 
     /**
@@ -96,6 +117,45 @@ public class OrderServiceImpl implements OrderService {
             throw new BadRequestException("Invalid address selection");
         }
 
+        BigDecimal merchandiseTotal = BigDecimal.ZERO;
+        List<DiscountCartLine> discountLines = new ArrayList<>();
+        for (CartItem cartItem : cartItems) {
+            ProductSize ps = cartItem.getProductSize();
+            Product product = ps.getProduct();
+            Long categoryId = product.getCategory() != null ? product.getCategory().getId() : null;
+            BigDecimal price = ProductPricing.unitPrice(ps);
+            BigDecimal lineSubtotal = price.multiply(BigDecimal.valueOf(cartItem.getQuantity()));
+            merchandiseTotal = merchandiseTotal.add(lineSubtotal);
+            discountLines.add(new DiscountCartLine(product.getId(), categoryId, cartItem.getQuantity(), lineSubtotal));
+        }
+
+        Discount lockedDiscount = null;
+        BigDecimal merchandiseAfterDiscount = merchandiseTotal;
+        DiscountApplicationResult discountResult = null;
+        String discountCode = request.getDiscountCode();
+        if (discountCode != null && !discountCode.isBlank()) {
+            lockedDiscount = discountRepository.findActiveByCodeForUpdate(discountCode.trim())
+                    .orElseThrow(() -> new BadRequestException("Invalid or expired coupon"));
+            discountResult =
+                    discountEngine.evaluateLoaded(lockedDiscount, discountLines, merchandiseTotal, user.getId());
+            if (!discountResult.isValid()) {
+                throw new BadRequestException(discountResult.getMessage());
+            }
+            merchandiseAfterDiscount = discountResult.getCartSubtotalAfter();
+        }
+
+        boolean freeShipping = discountResult != null && discountResult.isFreeShipping();
+        BigDecimal shippingCharged = freeShipping
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : shippingCostService.calculate(address);
+        if (merchandiseAfterDiscount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Merchandise total cannot be negative");
+        }
+        BigDecimal grandTotal = merchandiseAfterDiscount.add(shippingCharged).setScale(2, RoundingMode.HALF_UP);
+        if (grandTotal.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Order total cannot be negative");
+        }
+
         for (CartItem cartItem : cartItems) {
             ProductSize ps = cartItem.getProductSize();
             int next = ps.getStock() - cartItem.getQuantity();
@@ -110,13 +170,6 @@ public class OrderServiceImpl implements OrderService {
             productSizeRepository.save(ps);
         }
 
-        BigDecimal totalAmount = BigDecimal.ZERO;
-
-        for (CartItem cartItem : cartItems) {
-            BigDecimal price = ProductPricing.unitPrice(cartItem.getProductSize());
-            totalAmount = totalAmount.add(price.multiply(BigDecimal.valueOf(cartItem.getQuantity())));
-        }
-
         Order order = new Order();
         order.setUser(user);
         order.setOrderNumber(generateOrderNumber());
@@ -124,7 +177,12 @@ public class OrderServiceImpl implements OrderService {
         order.setPaymentStatus(PaymentStatus.PENDING);
         order.setCreatedAt(LocalDateTime.now());
         order.setUpdatedAt(LocalDateTime.now());
-        order.setTotalAmount(totalAmount);
+        order.setMerchandiseTotal(merchandiseAfterDiscount);
+        order.setShippingAmount(shippingCharged);
+        order.setTotalAmount(grandTotal);
+        if (lockedDiscount != null) {
+            order.setAppliedDiscountId(lockedDiscount.getId());
+        }
 
         order.setShippingFirstName(address.getFirstName());
         order.setShippingLastName(address.getLastName());
@@ -156,7 +214,12 @@ public class OrderServiceImpl implements OrderService {
             orderItemRepository.save(orderItem);
         }
 
-        savedOrder.setTotalAmount(totalAmount);
+        savedOrder.setMerchandiseTotal(merchandiseAfterDiscount);
+        savedOrder.setShippingAmount(shippingCharged);
+        savedOrder.setTotalAmount(grandTotal);
+        if (lockedDiscount != null) {
+            savedOrder.setAppliedDiscountId(lockedDiscount.getId());
+        }
         orderRepository.save(savedOrder);
 
         List<OrderItem> orderItems = orderItemRepository.findByOrder(savedOrder);
@@ -324,6 +387,12 @@ public class OrderServiceImpl implements OrderService {
         OrderStatus current = order.getStatus();
         validateStatusTransition(current, status);
 
+        if (status == OrderStatus.CONFIRMED && current == OrderStatus.PENDING) {
+            markOrderConfirmedAfterPayment(order);
+            List<OrderItem> items = orderItemRepository.findByOrder(order);
+            return OrderMapper.toResponse(order, items);
+        }
+
         if (status == OrderStatus.CANCELLED
                 && (current == OrderStatus.PENDING || current == OrderStatus.CONFIRMED)) {
             restoreStock(order);
@@ -335,6 +404,10 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(status);
         order.setUpdatedAt(LocalDateTime.now());
         orderRepository.save(order);
+
+        if (status == OrderStatus.CANCELLED || status == OrderStatus.RETURNED) {
+            discountRedemptionService.reverseRedemptionIfApplicable(order);
+        }
 
         List<OrderItem> items = orderItemRepository.findByOrder(order);
         return OrderMapper.toResponse(order, items);
@@ -488,13 +561,14 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         order.setUpdatedAt(LocalDateTime.now());
         orderRepository.save(order);
+        discountRedemptionService.reverseRedemptionIfApplicable(order);
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRED)
     public void markOrderConfirmedAfterPayment(Order order) {
         if (order.getStatus() != OrderStatus.PENDING) {
             return;
@@ -503,6 +577,7 @@ public class OrderServiceImpl implements OrderService {
         order.setPaymentStatus(PaymentStatus.SUCCESS);
         order.setUpdatedAt(LocalDateTime.now());
         orderRepository.save(order);
+        discountRedemptionService.redeemAfterSuccessfulPayment(order);
     }
 
     private OrderResponse cancelOrderInternal(Order order) {
@@ -513,6 +588,7 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         order.setUpdatedAt(LocalDateTime.now());
         Order savedOrder = orderRepository.save(order);
+        discountRedemptionService.reverseRedemptionIfApplicable(savedOrder);
         List<OrderItem> items = orderItemRepository.findByOrder(savedOrder);
         return OrderMapper.toResponse(savedOrder, items);
     }

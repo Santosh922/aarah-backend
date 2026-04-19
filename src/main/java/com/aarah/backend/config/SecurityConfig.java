@@ -3,7 +3,6 @@ package com.aarah.backend.config;
 import com.aarah.backend.security.CustomAccessDeniedHandler;
 import com.aarah.backend.security.JwtAuthenticationEntryPoint;
 import com.aarah.backend.security.JwtAuthenticationFilter;
-import com.aarah.backend.user.entity.User;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -16,6 +15,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -66,6 +66,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/health", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/login",
@@ -100,7 +101,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/storefront/cart/**").hasRole("USER")
                         .requestMatchers("/api/storefront/favorites/**").hasRole("USER")
                         .requestMatchers("/api/storefront/wishlist/**").hasRole("USER")
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers(new AntPathRequestMatcher("/api/admin/**")).hasRole("ADMIN")
                         .requestMatchers("/api/user/**").hasRole("USER")
                         .requestMatchers(HttpMethod.POST, "/api/orders").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/orders/**").hasRole("USER")

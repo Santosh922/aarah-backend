@@ -3,39 +3,31 @@ package com.aarah.backend.security;
 import com.aarah.backend.user.entity.User;
 import com.aarah.backend.user.enums.UserStatus;
 import com.aarah.backend.user.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
+import java.util.List;
+
 /**
- * CustomUserDetailsService
- *
- * Loads user details from the database for Spring Security.
- * This service is used by authentication filters to retrieve
- * user information during authentication.
+ * Loads users for Spring Security; maps DB roles to {@code ROLE_*} authorities.
  */
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
+    private static final Logger log = LoggerFactory.getLogger(CustomUserDetailsService.class);
+
     private final UserRepository userRepository;
 
-    /**
-     * Constructor injection.
-     *
-     * @param userRepository user repository
-     */
     public CustomUserDetailsService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
-    /**
-     * Loads a user from the database by email.
-     *
-     * @param email user email
-     * @return UserDetails object
-     * @throws UsernameNotFoundException if user does not exist
-     */
     @Override
     public UserDetails loadUserByUsername(String email)
             throws UsernameNotFoundException {
@@ -44,12 +36,28 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .orElseThrow(() ->
                         new UsernameNotFoundException("User not found"));
 
+        String authority = mapToAuthority(
+                user.getRole() != null ? user.getRole().getName() : null);
+        List<SimpleGrantedAuthority> authorities = Collections.singletonList(
+                new SimpleGrantedAuthority(authority));
+
+        if (log.isDebugEnabled()) {
+            log.debug("Authenticated principal [{}] authorities: {}", email, authorities);
+        }
+
         return org.springframework.security.core.userdetails.User
                 .builder()
                 .username(user.getEmail())
                 .password(user.getPassword())
                 .disabled(user.getStatus() != UserStatus.ACTIVE)
-                .authorities("ROLE_" + user.getRole().getName())
+                .authorities(authorities)
                 .build();
+    }
+
+    /**
+     * Delegates to shared mapper so role → authority rules stay in one place.
+     */
+    private String mapToAuthority(String roleName) {
+        return RoleAuthorityMapper.mapToAuthority(roleName);
     }
 }

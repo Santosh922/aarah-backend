@@ -43,6 +43,16 @@ public class OrderResponse {
     private BigDecimal totalAmount;
 
     /**
+     * Merchandise after discounts (excludes shipping). Absent on older orders.
+     */
+    private BigDecimal merchandiseTotal;
+
+    /**
+     * Shipping charged. Absent on older orders.
+     */
+    private BigDecimal shippingAmount;
+
+    /**
      * Order creation timestamp.
      */
     private LocalDateTime createdAt;
@@ -135,6 +145,22 @@ public class OrderResponse {
 
     public void setTotalAmount(BigDecimal totalAmount) {
         this.totalAmount = totalAmount;
+    }
+
+    public BigDecimal getMerchandiseTotal() {
+        return merchandiseTotal;
+    }
+
+    public void setMerchandiseTotal(BigDecimal merchandiseTotal) {
+        this.merchandiseTotal = merchandiseTotal;
+    }
+
+    public BigDecimal getShippingAmount() {
+        return shippingAmount;
+    }
+
+    public void setShippingAmount(BigDecimal shippingAmount) {
+        this.shippingAmount = shippingAmount;
     }
 
     public LocalDateTime getCreatedAt() {

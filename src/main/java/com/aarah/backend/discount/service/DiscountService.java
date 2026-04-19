@@ -20,4 +20,9 @@ public interface DiscountService {
     List<DiscountResponse> listActiveStorefront();
 
     DiscountValidateResponse validate(DiscountValidateRequest request);
+
+    /**
+     * @param userId authenticated customer id when available (once-per-customer coupons)
+     */
+    DiscountValidateResponse validate(DiscountValidateRequest request, Long userId);
 }

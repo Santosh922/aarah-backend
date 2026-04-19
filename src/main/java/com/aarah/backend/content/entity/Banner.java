@@ -15,7 +15,7 @@ public class Banner {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "image_url", nullable = false, length = 2000)
+    @Column(name = "image_url", length = 2000)
     private String imageUrl;
 
     @Column(name = "link_url", length = 2000)
@@ -27,6 +27,24 @@ public class Banner {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(length = 500)
+    private String title;
+
+    @Column(columnDefinition = "TEXT")
+    private String subtitle;
+
+    @Column(name = "button_text", length = 255)
+    private String buttonText;
+
+    @Column(name = "video_url", length = 2000)
+    private String videoUrl;
+
+    /**
+     * Placement key (lowercase snake_case, e.g. hero_main); validated against {@link com.aarah.backend.content.BannerPosition}.
+     */
+    @Column(nullable = false, length = 64, columnDefinition = "varchar(64) default 'hero_main'")
+    private String position = "hero_main";
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -37,6 +55,9 @@ public class Banner {
     void prePersist() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        if (position == null || position.isBlank()) {
+            position = "hero_main";
+        }
     }
 
     @PreUpdate
@@ -78,5 +99,53 @@ public class Banner {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getSubtitle() {
+        return subtitle;
+    }
+
+    public void setSubtitle(String subtitle) {
+        this.subtitle = subtitle;
+    }
+
+    public String getButtonText() {
+        return buttonText;
+    }
+
+    public void setButtonText(String buttonText) {
+        this.buttonText = buttonText;
+    }
+
+    public String getVideoUrl() {
+        return videoUrl;
+    }
+
+    public void setVideoUrl(String videoUrl) {
+        this.videoUrl = videoUrl;
+    }
+
+    public String getPosition() {
+        return position;
+    }
+
+    public void setPosition(String position) {
+        this.position = position;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
     }
 }

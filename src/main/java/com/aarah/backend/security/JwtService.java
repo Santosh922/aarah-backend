@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -52,7 +53,10 @@ public class JwtService {
 
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", user.getId());
-        claims.put("role", "ROLE_" + user.getRole().getName());
+        String authority = RoleAuthorityMapper.mapToAuthority(
+                user.getRole() != null ? user.getRole().getName() : null);
+        claims.put("role", authority);
+        claims.put("roles", List.of(authority));
         claims.put("status", user.getStatus().name());
 
         return Jwts.builder()

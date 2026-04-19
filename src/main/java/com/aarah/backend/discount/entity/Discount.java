@@ -1,10 +1,14 @@
 package com.aarah.backend.discount.entity;
 
+import com.aarah.backend.discount.enums.AppliesTo;
 import com.aarah.backend.discount.enums.DiscountType;
+import com.aarah.backend.discount.enums.MinRequirementType;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Coupon / discount definition managed by admins.
@@ -27,6 +31,7 @@ public class Discount {
     @Column(nullable = false)
     private BigDecimal value;
 
+    /** Legacy minimum cart threshold; kept in sync for MIN_AMOUNT with {@link #minRequirementValue}. */
     @Column(name = "min_cart_value")
     private BigDecimal minCartValue;
 
@@ -35,6 +40,42 @@ public class Discount {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "applies_to")
+    private AppliesTo appliesTo;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "min_requirement_type")
+    private MinRequirementType minRequirementType;
+
+    @Column(name = "min_requirement_value", precision = 19, scale = 4)
+    private BigDecimal minRequirementValue;
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "discount_selected_category_ids", joinColumns = @JoinColumn(name = "discount_id"))
+    @Column(name = "category_id")
+    private List<Long> selectedCategoryIds = new ArrayList<>();
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "discount_selected_product_ids", joinColumns = @JoinColumn(name = "discount_id"))
+    @Column(name = "product_id")
+    private List<Long> selectedProductIds = new ArrayList<>();
+
+    @Column(name = "usage_limit")
+    private Integer usageLimit;
+
+    @Column(name = "once_per_customer")
+    private Boolean oncePerCustomer;
+
+    @Column(name = "used_count")
+    private Integer usedCount;
+
+    @Column(name = "buy_quantity")
+    private Integer buyQuantity;
+
+    @Column(name = "start_date")
+    private LocalDateTime startDate;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -46,6 +87,9 @@ public class Discount {
     void prePersist() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        if (usedCount == null) {
+            usedCount = 0;
+        }
     }
 
     @PreUpdate
@@ -103,6 +147,86 @@ public class Discount {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public AppliesTo getAppliesTo() {
+        return appliesTo;
+    }
+
+    public void setAppliesTo(AppliesTo appliesTo) {
+        this.appliesTo = appliesTo;
+    }
+
+    public MinRequirementType getMinRequirementType() {
+        return minRequirementType;
+    }
+
+    public void setMinRequirementType(MinRequirementType minRequirementType) {
+        this.minRequirementType = minRequirementType;
+    }
+
+    public BigDecimal getMinRequirementValue() {
+        return minRequirementValue;
+    }
+
+    public void setMinRequirementValue(BigDecimal minRequirementValue) {
+        this.minRequirementValue = minRequirementValue;
+    }
+
+    public List<Long> getSelectedCategoryIds() {
+        return selectedCategoryIds;
+    }
+
+    public void setSelectedCategoryIds(List<Long> selectedCategoryIds) {
+        this.selectedCategoryIds = selectedCategoryIds != null ? new ArrayList<>(selectedCategoryIds) : new ArrayList<>();
+    }
+
+    public List<Long> getSelectedProductIds() {
+        return selectedProductIds;
+    }
+
+    public void setSelectedProductIds(List<Long> selectedProductIds) {
+        this.selectedProductIds = selectedProductIds != null ? new ArrayList<>(selectedProductIds) : new ArrayList<>();
+    }
+
+    public Integer getUsageLimit() {
+        return usageLimit;
+    }
+
+    public void setUsageLimit(Integer usageLimit) {
+        this.usageLimit = usageLimit;
+    }
+
+    public Boolean getOncePerCustomer() {
+        return oncePerCustomer;
+    }
+
+    public void setOncePerCustomer(Boolean oncePerCustomer) {
+        this.oncePerCustomer = oncePerCustomer;
+    }
+
+    public Integer getUsedCount() {
+        return usedCount;
+    }
+
+    public void setUsedCount(Integer usedCount) {
+        this.usedCount = usedCount;
+    }
+
+    public Integer getBuyQuantity() {
+        return buyQuantity;
+    }
+
+    public void setBuyQuantity(Integer buyQuantity) {
+        this.buyQuantity = buyQuantity;
+    }
+
+    public LocalDateTime getStartDate() {
+        return startDate;
+    }
+
+    public void setStartDate(LocalDateTime startDate) {
+        this.startDate = startDate;
     }
 
     public LocalDateTime getCreatedAt() {

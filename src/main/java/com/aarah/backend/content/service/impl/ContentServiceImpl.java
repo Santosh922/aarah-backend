@@ -1,5 +1,6 @@
 package com.aarah.backend.content.service.impl;
 
+import com.aarah.backend.content.BannerPosition;
 import com.aarah.backend.content.dto.*;
 import com.aarah.backend.content.entity.Banner;
 import com.aarah.backend.content.entity.InstagramPost;
@@ -8,6 +9,7 @@ import com.aarah.backend.content.repository.BannerRepository;
 import com.aarah.backend.content.repository.InstagramPostRepository;
 import com.aarah.backend.content.repository.SiteSettingRepository;
 import com.aarah.backend.content.service.ContentService;
+import com.aarah.backend.exception.BadRequestException;
 import com.aarah.backend.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,9 @@ import java.util.stream.Collectors;
  */
 @Service
 public class ContentServiceImpl implements ContentService {
+
+    /** Canonical stored form (matches admin UI {@code BannerPosition} keys). */
+    private static final String DEFAULT_POSITION = "hero_main";
 
     private final BannerRepository bannerRepository;
     private final InstagramPostRepository instagramPostRepository;
@@ -43,11 +48,33 @@ public class ContentServiceImpl implements ContentService {
     @Override
     @Transactional
     public BannerResponse createBanner(BannerRequest request) {
+        String imageUrl = blankToNull(request.getImageUrl());
+        String videoUrl = blankToNull(request.getVideoUrl());
+        if (imageUrl == null && videoUrl == null) {
+            throw new BadRequestException("Either imageUrl or videoUrl is required");
+        }
+
         Banner b = new Banner();
-        b.setImageUrl(request.getImageUrl());
+        b.setImageUrl(imageUrl);
         b.setLinkUrl(request.getLinkUrl());
         b.setSortOrder(request.getSortOrder() != null ? request.getSortOrder() : 0);
         b.setActive(true);
+        b.setTitle(request.getTitle());
+        b.setSubtitle(request.getSubtitle());
+        b.setButtonText(request.getButtonText());
+        b.setVideoUrl(videoUrl);
+
+        String pos = request.getPosition();
+        if (pos == null || pos.isBlank()) {
+            pos = DEFAULT_POSITION;
+        } else {
+            if (!isValidPosition(pos)) {
+                throw new IllegalArgumentException("Invalid banner position");
+            }
+            pos = pos.toLowerCase();
+        }
+        b.setPosition(pos);
+
         return toBanner(bannerRepository.save(b));
     }
 
@@ -68,6 +95,24 @@ public class ContentServiceImpl implements ContentService {
         if (request.getActive() != null) {
             b.setActive(request.getActive());
         }
+        if (request.getTitle() != null) {
+            b.setTitle(request.getTitle());
+        }
+        if (request.getSubtitle() != null) {
+            b.setSubtitle(request.getSubtitle());
+        }
+        if (request.getButtonText() != null) {
+            b.setButtonText(request.getButtonText());
+        }
+        if (request.getVideoUrl() != null) {
+            b.setVideoUrl(request.getVideoUrl());
+        }
+        if (request.getPosition() != null) {
+            if (!isValidPosition(request.getPosition())) {
+                throw new IllegalArgumentException("Invalid banner position");
+            }
+            b.setPosition(request.getPosition().toLowerCase());
+        }
         return toBanner(bannerRepository.save(b));
     }
 
@@ -81,8 +126,17 @@ public class ContentServiceImpl implements ContentService {
     }
 
     @Override
-    public List<BannerResponse> listBannersStorefront() {
-        return bannerRepository.findByActiveIsTrueOrderBySortOrderAsc().stream()
+    public List<BannerResponse> listBannersStorefront(String position) {
+        if (position == null || position.isBlank()) {
+            return bannerRepository.findByActiveIsTrueOrderBySortOrderAsc().stream()
+                    .map(this::toBanner)
+                    .toList();
+        }
+        String normalized = position.trim().toLowerCase();
+        if (!isValidPosition(normalized)) {
+            return List.of();
+        }
+        return bannerRepository.findByActiveIsTrueAndPositionOrderBySortOrderAsc(normalized).stream()
                 .map(this::toBanner)
                 .toList();
     }
@@ -173,8 +227,41 @@ public class ContentServiceImpl implements ContentService {
                         (a, b) -> b, HashMap::new));
     }
 
+    private static String blankToNull(String s) {
+        if (s == null) {
+            return null;
+        }
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
+    }
+
+    private boolean isValidPosition(String position) {
+        if (position == null) {
+            return false;
+        }
+        try {
+            BannerPosition.valueOf(position.toUpperCase());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private BannerResponse toBanner(Banner b) {
-        return new BannerResponse(b.getId(), b.getImageUrl(), b.getLinkUrl(), b.getSortOrder(), b.isActive());
+        return new BannerResponse(
+                b.getId(),
+                b.getTitle(),
+                b.getSubtitle(),
+                b.getButtonText(),
+                b.getImageUrl(),
+                b.getVideoUrl(),
+                b.getPosition(),
+                b.getSortOrder(),
+                b.getLinkUrl(),
+                b.isActive(),
+                b.getCreatedAt(),
+                b.getUpdatedAt()
+        );
     }
 
     private InstagramResponse toIg(InstagramPost p) {
