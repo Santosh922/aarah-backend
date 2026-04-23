@@ -1,0 +1,23 @@
+# Build output
+target/
+
+# Maven wrapper cache
+.mvn/repository
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Editor / IDE
+.idea
+*.iml
+.vscode
+*.log
+
+# Docker itself
+Dockerfile
+.dockerignore
+
+# Misc
+*.md
