@@ -36,9 +36,22 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     Optional<CartItem> findByCartAndProductSize(Cart cart, ProductSize productSize);
 
     /**
+     * Finds cart item row by cart id and variant id.
+     */
+    Optional<CartItem> findByCartIdAndProductSizeId(Long cartId, Long productSizeId);
+
+    /**
      * Deletes all cart items belonging to a specific cart.
      *
      * @param cart cart entity
      */
     void deleteByCart(Cart cart);
+
+    /**
+     * Checks if any cart item references the given product size.
+     *
+     * @param productSizeId variant id
+     * @return true when referenced
+     */
+    boolean existsByProductSizeId(Long productSizeId);
 }

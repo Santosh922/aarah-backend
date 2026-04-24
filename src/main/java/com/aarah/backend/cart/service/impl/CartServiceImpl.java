@@ -20,14 +20,18 @@ import com.aarah.backend.product.repository.ProductImageRepository;
 import com.aarah.backend.product.repository.ProductSizeRepository;
 import com.aarah.backend.user.entity.User;
 import com.aarah.backend.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -45,13 +49,20 @@ public class CartServiceImpl implements CartService {
     private final ProductSizeRepository productSizeRepository;
     private final UserRepository userRepository;
     private final ProductImageRepository productImageRepository;
+    private final String publicBaseUrl;
 
-    public CartServiceImpl(CartRepository cartRepository, CartItemRepository cartItemRepository, ProductSizeRepository productSizeRepository, UserRepository userRepository, ProductImageRepository productImageRepository) {
+    public CartServiceImpl(CartRepository cartRepository,
+                           CartItemRepository cartItemRepository,
+                           ProductSizeRepository productSizeRepository,
+                           UserRepository userRepository,
+                           ProductImageRepository productImageRepository,
+                           @Value("${app.public-base-url:http://localhost:8080}") String publicBaseUrl) {
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.productSizeRepository = productSizeRepository;
         this.userRepository = userRepository;
         this.productImageRepository = productImageRepository;
+        this.publicBaseUrl = publicBaseUrl == null ? "http://localhost:8080" : publicBaseUrl.replaceAll("/+$", "");
     }
 
     /**
@@ -194,8 +205,8 @@ public class CartServiceImpl implements CartService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         Cart cart = cartRepository.findByUser(user).orElseGet(() -> cartRepository.save(new Cart(user)));
-
-        cartItemRepository.deleteByCart(cart);
+        List<CartItem> existingItems = cartItemRepository.findByCart(cart);
+        Set<Long> seenVariantIds = new HashSet<>();
 
         for (StorefrontCartLineRequest line : body.getItems()) {
             ProductSize productSize = productSizeRepository.findById(line.getVariantId())
@@ -206,7 +217,21 @@ public class CartServiceImpl implements CartService {
             if (line.getQuantity() > productSize.getStock()) {
                 throw new BadRequestException("Requested quantity exceeds available stock");
             }
-            cartItemRepository.save(new CartItem(cart, productSize, line.getQuantity()));
+            if (!seenVariantIds.add(productSize.getId())) {
+                throw new BadRequestException("Duplicate variant entries are not allowed in cart payload");
+            }
+            CartItem row = cartItemRepository
+                    .findByCartIdAndProductSizeId(cart.getId(), productSize.getId())
+                    .orElseGet(() -> new CartItem(cart, productSize, line.getQuantity()));
+            row.setQuantity(line.getQuantity());
+            cartItemRepository.save(row);
+        }
+
+        for (CartItem old : existingItems) {
+            Long variantId = old.getProductSize() != null ? old.getProductSize().getId() : null;
+            if (variantId != null && !seenVariantIds.contains(variantId)) {
+                cartItemRepository.delete(old);
+            }
         }
 
         return buildCartResponse(cart);
@@ -249,13 +274,7 @@ public class CartServiceImpl implements CartService {
          //Convert them into a map:
          //productId -> imageUrl
 
-        Map<Long, String> thumbnailMap = productImageRepository
-                .findByProductIdInAndIsPrimaryTrue(productIds)
-                .stream()
-                .collect(Collectors.toMap(
-                        img -> img.getProduct().getId(),
-                        ProductImage::getImageUrl
-                ));
+        Map<Long, String> thumbnailMap = buildThumbnailMap(productIds);
 
           //Step 3: Build CartItemResponse objects
         List<CartItemResponse> responses = items.stream()
@@ -292,5 +311,63 @@ public class CartServiceImpl implements CartService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return new CartResponse(responses, total);
+    }
+
+    private String normalizeImageUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return null;
+        }
+        String url = rawUrl.trim();
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            return url;
+        }
+        if (!url.startsWith("/")) {
+            url = "/" + url;
+        }
+        return publicBaseUrl + url;
+    }
+
+    private Map<Long, String> buildThumbnailMap(List<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, ProductImage> primaryByProduct = productImageRepository
+                .findByProductIdInAndIsPrimaryTrue(productIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        img -> img.getProduct().getId(),
+                        img -> img,
+                        (left, right) -> left
+                ));
+
+        Map<Long, ProductImage> firstByProduct = productImageRepository
+                .findByProductIdIn(productIds)
+                .stream()
+                .collect(Collectors.groupingBy(img -> img.getProduct().getId()))
+                .entrySet()
+                .stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> entry.getValue().stream()
+                                .sorted(Comparator
+                                        .comparing(ProductImage::getDisplayOrder, Comparator.nullsLast(Integer::compareTo))
+                                        .thenComparing(ProductImage::getId, Comparator.nullsLast(Long::compareTo)))
+                                .findFirst()
+                                .orElse(null)
+                ));
+
+        return productIds.stream()
+                .distinct()
+                .collect(Collectors.toMap(
+                        pid -> pid,
+                        pid -> {
+                            ProductImage selected = primaryByProduct.get(pid);
+                            if (selected == null) {
+                                selected = firstByProduct.get(pid);
+                            }
+                            return selected == null ? null : normalizeImageUrl(selected.getImageUrl());
+                        }
+                ));
     }
 }

@@ -1,23 +1,20 @@
 package com.aarah.backend.admin.dto;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotNull;
 
 /**
- * Patch customer identity fields.
+ * Patch customer fields (supports identity updates and status-only bulk actions).
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class AdminCustomerPatchRequest {
 
     @NotNull
     private Long id;
 
-    @NotBlank
     private String name;
-
-    @NotBlank
-    @Email
     private String email;
+    private String status;
 
     public Long getId() {
         return id;
@@ -41,5 +38,16 @@ public class AdminCustomerPatchRequest {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    /**
+     * Display status from the admin UI: Active, Blocked, Pending.
+     */
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

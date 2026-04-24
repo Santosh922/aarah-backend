@@ -9,6 +9,7 @@ import com.aarah.backend.category.repository.CategoryRepository;
 import com.aarah.backend.category.service.CategoryService;
 import com.aarah.backend.exception.DuplicateResourceException;
 import com.aarah.backend.exception.ResourceNotFoundException;
+import com.aarah.backend.product.repository.ProductRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -17,9 +18,11 @@ import java.util.List;
 public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final ProductRepository productRepository;
 
-    public CategoryServiceImpl(CategoryRepository categoryRepository) {
+    public CategoryServiceImpl(CategoryRepository categoryRepository, ProductRepository productRepository) {
         this.categoryRepository = categoryRepository;
+        this.productRepository = productRepository;
     }
 
     @Override
@@ -45,7 +48,8 @@ public class CategoryServiceImpl implements CategoryService {
         category.setIsActive(true);
         Category saved = categoryRepository.save(category);
 
-        return CategoryMapper.toResponse(saved);
+        long productCount = productRepository.countByCategoryId(saved.getId());
+        return CategoryMapper.toResponse(saved, productCount);
     }
 
     @Override
@@ -68,7 +72,8 @@ public class CategoryServiceImpl implements CategoryService {
 
         Category updated = categoryRepository.save(category);
 
-        return CategoryMapper.toResponse(updated);
+        long productCount = productRepository.countByCategoryId(updated.getId());
+        return CategoryMapper.toResponse(updated, productCount);
     }
 
     @Override
@@ -81,7 +86,8 @@ public class CategoryServiceImpl implements CategoryService {
             throw new ResourceNotFoundException("Category not found");
         }
 
-        return CategoryMapper.toResponse(category);
+        long productCount = productRepository.countByCategoryId(category.getId());
+        return CategoryMapper.toResponse(category, productCount);
     }
 
     @Override
@@ -89,7 +95,10 @@ public class CategoryServiceImpl implements CategoryService {
 
         return categoryRepository.findAll()
                 .stream()
-                .map(CategoryMapper::toResponse)
+                .map(category -> CategoryMapper.toResponse(
+                        category,
+                        productRepository.countByCategoryId(category.getId())
+                ))
                 .toList();
     }
 
@@ -132,7 +141,15 @@ public class CategoryServiceImpl implements CategoryService {
         if (request.getIsActive() != null) {
             category.setIsActive(request.getIsActive());
         }
+        if (request.getImage() != null) {
+            category.setImage(request.getImage());
+        }
+        if (request.getBannerImage() != null) {
+            category.setBannerImage(request.getBannerImage());
+        }
 
-        return CategoryMapper.toResponse(categoryRepository.save(category));
+        Category saved = categoryRepository.save(category);
+        long productCount = productRepository.countByCategoryId(saved.getId());
+        return CategoryMapper.toResponse(saved, productCount);
     }
 }

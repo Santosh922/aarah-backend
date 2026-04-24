@@ -2,6 +2,7 @@ package com.aarah.backend.admin.controller;
 
 import com.aarah.backend.content.dto.SiteSettingsMapResponse;
 import com.aarah.backend.content.service.ContentService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.Map;
  * Site-wide key-value settings (admin).
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/settings")
 public class AdminSettingsController {
 

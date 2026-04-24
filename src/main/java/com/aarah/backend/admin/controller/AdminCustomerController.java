@@ -1,16 +1,18 @@
 package com.aarah.backend.admin.controller;
 
+import com.aarah.backend.admin.dto.AdminCustomerListResponse;
 import com.aarah.backend.admin.dto.AdminCustomerPatchRequest;
 import com.aarah.backend.admin.dto.AdminCustomerResponse;
 import com.aarah.backend.admin.service.AdminCustomerService;
-import com.aarah.backend.common.api.PageResponse;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * Admin customer management endpoints.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/customers")
 public class AdminCustomerController {
 
@@ -21,23 +23,31 @@ public class AdminCustomerController {
     }
 
     /**
-     * Returns paginated customers with optional search.
+     * Returns customers and dashboard aggregates (frontend Customer Manager contract).
      *
      * @param search optional search term
-     * @param page page number
+     * @param status status filter label
+     * @param tier loyalty tier filter
+     * @param tag tag filter (reserved)
+     * @param sortBy sort key
+     * @param page 1-based page number
      * @param pageSize page size
-     * @return customers page
+     * @return list response envelope
      */
     @GetMapping
-    public PageResponse<AdminCustomerResponse> list(
+    public AdminCustomerListResponse list(
             @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "All") String status,
+            @RequestParam(defaultValue = "All") String tier,
+            @RequestParam(defaultValue = "All") String tag,
+            @RequestParam(defaultValue = "newest") String sortBy,
+            @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
-        return adminCustomerService.getCustomers(search, page, pageSize);
+        return adminCustomerService.getCustomers(search, status, tier, tag, sortBy, page, pageSize);
     }
 
     /**
-     * Updates customer name and email.
+     * Updates customer fields (identity and/or status).
      *
      * @param request patch payload
      * @return updated customer

@@ -10,6 +10,7 @@ import com.aarah.backend.review.dto.ReviewResponse;
 import com.aarah.backend.review.service.ReviewService;
 import com.aarah.backend.user.entity.User;
 import com.aarah.backend.user.repository.UserRepository;
+import com.aarah.backend.exception.BadRequestException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -72,6 +73,9 @@ public class StorefrontExtrasController {
      */
     @GetMapping("/wishlist")
     public List<WishlistItemResponse> wishlist(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new BadRequestException("Authentication not available");
+        }
         User u = userRepository.findByEmail(authentication.getName())
                 .orElseThrow(() -> new RuntimeException("User not found"));
         return favoriteService.listByUser(u.getId());

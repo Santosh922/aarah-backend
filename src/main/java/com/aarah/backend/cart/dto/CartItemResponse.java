@@ -60,6 +60,11 @@ public class CartItemResponse {
      * Thumbnail image URL used in cart display.
      */
     private String thumbnailImage;
+    /**
+     * Alias for storefront clients expecting {@code image}.
+     * Kept alongside {@code thumbnailImage} for backward compatibility.
+     */
+    private String image;
 
     public CartItemResponse(Long id,
                             Long variantId,
@@ -82,6 +87,7 @@ public class CartItemResponse {
         this.price = price;
         this.quantity = quantity;
         this.thumbnailImage = thumbnailImage;
+        this.image = thumbnailImage;
     }
 
     public Long getId() {
@@ -122,5 +128,9 @@ public class CartItemResponse {
 
     public String getThumbnailImage() {
         return thumbnailImage;
+    }
+
+    public String getImage() {
+        return image;
     }
 }

@@ -11,7 +11,11 @@ import java.time.LocalDateTime;
  * User-submitted product review.
  */
 @Entity
-@Table(name = "reviews", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "product_id"}))
+@Table(
+        name = "reviews",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "product_id"}),
+        indexes = @Index(name = "idx_review_status_created_at", columnList = "status,created_at")
+)
 public class Review {
 
     @Id
@@ -35,6 +39,13 @@ public class Review {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ReviewStatus status = ReviewStatus.PENDING;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "moderated_by_user_id")
+    private User moderatedBy;
+
+    @Column(name = "moderated_at")
+    private LocalDateTime moderatedAt;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -95,6 +106,22 @@ public class Review {
 
     public void setStatus(ReviewStatus status) {
         this.status = status;
+    }
+
+    public User getModeratedBy() {
+        return moderatedBy;
+    }
+
+    public void setModeratedBy(User moderatedBy) {
+        this.moderatedBy = moderatedBy;
+    }
+
+    public LocalDateTime getModeratedAt() {
+        return moderatedAt;
+    }
+
+    public void setModeratedAt(LocalDateTime moderatedAt) {
+        this.moderatedAt = moderatedAt;
     }
 
     public LocalDateTime getCreatedAt() {

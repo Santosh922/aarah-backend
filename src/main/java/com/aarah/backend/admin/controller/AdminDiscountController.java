@@ -5,6 +5,7 @@ import com.aarah.backend.discount.dto.DiscountRequest;
 import com.aarah.backend.discount.dto.DiscountResponse;
 import com.aarah.backend.discount.service.DiscountService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.List;
  * Coupon CRUD.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/discounts")
 public class AdminDiscountController {
 

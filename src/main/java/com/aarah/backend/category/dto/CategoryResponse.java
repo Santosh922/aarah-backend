@@ -1,5 +1,7 @@
 package com.aarah.backend.category.dto;
 
+import java.util.List;
+
 /**
  * DTO returned to the client when category data is requested.
  *
@@ -14,6 +16,10 @@ public class CategoryResponse {
     private String description;
     private Long parentId;
     private Boolean isActive;
+    private Long productCount;
+    private String image;
+    private String bannerImage;
+    private List<CategoryResponse> children;
 
     public Long getId() {
         return id;
@@ -65,12 +71,45 @@ public class CategoryResponse {
 
     public CategoryResponse(Long id, String name, String slug,
                             String description, Long parentId,
-                            Boolean isActive) {
+                            Boolean isActive, Long productCount) {
         this.id = id;
         this.name = name;
         this.slug = slug;
         this.description = description;
         this.parentId = parentId;
         this.isActive = isActive;
+        this.productCount = productCount;
+    }
+
+    public Long getProductCount() {
+        return productCount;
+    }
+
+    public void setProductCount(Long productCount) {
+        this.productCount = productCount;
+    }
+
+    public String getImage() {
+        return image;
+    }
+
+    public void setImage(String image) {
+        this.image = image;
+    }
+
+    public String getBannerImage() {
+        return bannerImage;
+    }
+
+    public void setBannerImage(String bannerImage) {
+        this.bannerImage = bannerImage;
+    }
+
+    public List<CategoryResponse> getChildren() {
+        return children;
+    }
+
+    public void setChildren(List<CategoryResponse> children) {
+        this.children = children;
     }
 }

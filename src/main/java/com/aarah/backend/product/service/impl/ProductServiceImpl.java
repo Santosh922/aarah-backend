@@ -2,6 +2,7 @@ package com.aarah.backend.product.service.impl;
 
 import com.aarah.backend.category.entity.Category;
 import com.aarah.backend.category.repository.CategoryRepository;
+import com.aarah.backend.cart.repository.CartItemRepository;
 import com.aarah.backend.exception.BadRequestException;
 import com.aarah.backend.exception.DuplicateResourceException;
 import com.aarah.backend.exception.ResourceNotFoundException;
@@ -38,8 +39,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Implementation of ProductService.
@@ -53,6 +59,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductImageRepository productImageRepository;
     private final ProductSizeRepository productSizeRepository;
     private final VariantImageRepository variantImageRepository;
+    private final CartItemRepository cartItemRepository;
     private final PlatformTransactionManager transactionManager;
 
     public ProductServiceImpl(ProductRepository productRepository,
@@ -60,12 +67,14 @@ public class ProductServiceImpl implements ProductService {
                               ProductImageRepository productImageRepository,
                               ProductSizeRepository productSizeRepository,
                               VariantImageRepository variantImageRepository,
+                              CartItemRepository cartItemRepository,
                               PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.productImageRepository = productImageRepository;
         this.productSizeRepository = productSizeRepository;
         this.variantImageRepository = variantImageRepository;
+        this.cartItemRepository = cartItemRepository;
         this.transactionManager = transactionManager;
     }
 
@@ -126,8 +135,8 @@ public class ProductServiceImpl implements ProductService {
         product.setFabric(trimToNull(request.getFabric()));
         product.setStatus(defaultString(trimToNull(request.getStatus()), "Draft"));
         product.setFeatured(Boolean.TRUE.equals(request.getFeatured()));
-        product.setBestSeller(Boolean.TRUE.equals(request.getFeatured()));
-        product.setNewArrival(false);
+        product.setBestSeller(Boolean.TRUE.equals(request.getBestSeller()));
+        product.setNewArrival(Boolean.TRUE.equals(request.getNewArrival()));
         product.setIsActive("Active".equalsIgnoreCase(product.getStatus()));
         if (request.getTags() != null && !request.getTags().isEmpty()) {
             product.setTags(String.join(",", request.getTags().stream()
@@ -261,7 +270,12 @@ public class ProductServiceImpl implements ProductService {
         product.setFabric(trimToNull(request.getFabric()));
         product.setStatus(defaultString(trimToNull(request.getStatus()), "Draft"));
         product.setFeatured(Boolean.TRUE.equals(request.getFeatured()));
-        product.setBestSeller(Boolean.TRUE.equals(request.getFeatured()));
+        if (request.getBestSeller() != null) {
+            product.setBestSeller(request.getBestSeller());
+        }
+        if (request.getNewArrival() != null) {
+            product.setNewArrival(request.getNewArrival());
+        }
         product.setIsActive("Active".equalsIgnoreCase(product.getStatus()));
         product.setTags(request.getTags() == null ? null : String.join(",", request.getTags()));
         if (request.getSeo() != null) {
@@ -278,38 +292,7 @@ public class ProductServiceImpl implements ProductService {
 
         Product saved = productRepository.save(product);
 
-        List<ProductSize> oldVariants = productSizeRepository.findByProductId(saved.getId());
-        if (!oldVariants.isEmpty()) {
-            productSizeRepository.deleteAll(oldVariants);
-        }
-        BigDecimal defaultVariantPrice = request.getPrice();
-        List<ProductSize> variantRows = new ArrayList<>();
-        if (request.getVariants() != null) {
-            for (AdminProductCreateRequest.VariantRequest v : request.getVariants()) {
-                if (v == null) continue;
-                Size size = parseSize(v.getSize());
-                String color = ProductSizeMapper.normalizeColor(v.getColor());
-                BigDecimal variantPrice = v.getVariantPrice() != null ? v.getVariantPrice() : defaultVariantPrice;
-                if (variantPrice == null || variantPrice.compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new BadRequestException("Variant price is required and must be greater than zero");
-                }
-                Integer stock = v.getStock() == null ? 0 : v.getStock();
-                if (stock < 0) throw new BadRequestException("Stock cannot be negative");
-                ProductSize row = new ProductSize();
-                row.setProduct(saved);
-                row.setSize(size);
-                row.setColor(color);
-                row.setColorHex(trimToNull(v.getColorHex()));
-                row.setSku(trimToNull(v.getSku()));
-                row.setVariantPrice(variantPrice);
-                row.setStock(stock);
-                row.setIsActive(true);
-                variantRows.add(row);
-            }
-        }
-        if (!variantRows.isEmpty()) {
-            productSizeRepository.saveAll(variantRows);
-        }
+        List<ProductSize> variantRows = mergeVariants(saved, request.getVariants(), request.getPrice());
         int totalStock = variantRows.stream().mapToInt(v -> v.getStock() == null ? 0 : v.getStock()).sum();
         log.info("Total stock calculated: {}", totalStock);
 
@@ -512,6 +495,146 @@ public class ProductServiceImpl implements ProductService {
         return imageRows;
     }
 
+    /**
+     * Safely merges incoming variants into existing rows.
+     * - updates by id when present
+     * - creates rows for null/missing id
+     * - deactivates cart-referenced removed rows
+     * - deletes only rows that are absent and unreferenced
+     */
+    private List<ProductSize> mergeVariants(Product product,
+                                            List<AdminProductCreateRequest.VariantRequest> incoming,
+                                            BigDecimal defaultVariantPrice) {
+        List<ProductSize> existing = productSizeRepository.findByProductId(product.getId());
+        if (incoming == null) {
+            return existing;
+        }
+
+        Map<Long, ProductSize> existingById = new HashMap<>();
+        for (ProductSize row : existing) {
+            if (row.getId() != null) {
+                existingById.put(row.getId(), row);
+            }
+        }
+
+        Set<Long> seenIds = new HashSet<>();
+        Set<String> incomingUniqueKeys = new HashSet<>();
+        List<ProductSize> toSave = new ArrayList<>();
+        List<ProductSize> created = new ArrayList<>();
+
+        for (AdminProductCreateRequest.VariantRequest req : incoming) {
+            if (req == null) continue;
+
+            Size size = parseSize(req.getSize());
+            String color = ProductSizeMapper.normalizeColor(req.getColor());
+            String uniqueKey = size.name() + "|" + color;
+            if (!incomingUniqueKeys.add(uniqueKey)) {
+                throw new BadRequestException("Duplicate variants in request for size/color: " + uniqueKey);
+            }
+
+            BigDecimal variantPrice = req.getVariantPrice() != null ? req.getVariantPrice() : defaultVariantPrice;
+            if (variantPrice == null || variantPrice.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BadRequestException("Variant price is required and must be greater than zero");
+            }
+            Integer stock = req.getStock() == null ? 0 : req.getStock();
+            if (stock < 0) {
+                throw new BadRequestException("Stock cannot be negative");
+            }
+            String colorHex = trimToNull(req.getColorHex());
+            String sku = trimToNull(req.getSku());
+
+            ProductSize target;
+            if (req.getId() != null) {
+                target = existingById.get(req.getId());
+                if (target == null) {
+                    throw new BadRequestException("Variant id " + req.getId() + " does not belong to this product");
+                }
+                seenIds.add(req.getId());
+            } else {
+                target = findByNaturalKey(existing, size, color);
+                if (target != null) {
+                    seenIds.add(target.getId());
+                }
+            }
+
+            if (target == null) {
+                ProductSize row = new ProductSize();
+                row.setProduct(product);
+                row.setSize(size);
+                row.setColor(color);
+                row.setColorHex(colorHex);
+                row.setSku(sku);
+                row.setVariantPrice(variantPrice);
+                row.setStock(stock);
+                row.setIsActive(true);
+                created.add(row);
+                continue;
+            }
+
+            if (hasVariantChanges(target, size, color, colorHex, sku, variantPrice, stock)) {
+                target.setSize(size);
+                target.setColor(color);
+                target.setColorHex(colorHex);
+                target.setSku(sku);
+                target.setVariantPrice(variantPrice);
+                target.setStock(stock);
+                target.setIsActive(true);
+                toSave.add(target);
+            } else if (!Boolean.TRUE.equals(target.getIsActive())) {
+                target.setIsActive(true);
+                toSave.add(target);
+            }
+        }
+
+        for (ProductSize row : existing) {
+            Long rowId = row.getId();
+            if (rowId == null || seenIds.contains(rowId)) {
+                continue;
+            }
+            if (cartItemRepository.existsByProductSizeId(rowId)) {
+                if (!Boolean.FALSE.equals(row.getIsActive())) {
+                    row.setIsActive(false);
+                    toSave.add(row);
+                }
+                continue;
+            }
+            productSizeRepository.delete(row);
+        }
+
+        if (!toSave.isEmpty()) {
+            productSizeRepository.saveAll(toSave);
+        }
+        if (!created.isEmpty()) {
+            productSizeRepository.saveAll(created);
+        }
+
+        return productSizeRepository.findByProductId(product.getId());
+    }
+
+    private ProductSize findByNaturalKey(List<ProductSize> existing, Size size, String color) {
+        for (ProductSize row : existing) {
+            if (row.getSize() == size && Objects.equals(ProductSizeMapper.normalizeColor(row.getColor()), color)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private boolean hasVariantChanges(ProductSize row,
+                                      Size size,
+                                      String color,
+                                      String colorHex,
+                                      String sku,
+                                      BigDecimal variantPrice,
+                                      Integer stock) {
+        if (row.getSize() != size) return true;
+        if (!Objects.equals(ProductSizeMapper.normalizeColor(row.getColor()), color)) return true;
+        if (!Objects.equals(trimToNull(row.getColorHex()), colorHex)) return true;
+        if (!Objects.equals(trimToNull(row.getSku()), sku)) return true;
+        if (row.getVariantPrice() == null || row.getVariantPrice().compareTo(variantPrice) != 0) return true;
+        return !Objects.equals(row.getStock(), stock);
+    }
+
     private ProductResponse toProductResponse(Product product, List<ProductSize> variants, List<ProductImage> images) {
         String imageUrl = images.stream()
                 .filter(ProductImage::getIsPrimary)
@@ -520,7 +643,8 @@ public class ProductServiceImpl implements ProductService {
                 .orElseGet(() -> images.isEmpty() ? null : images.get(0).getImageUrl());
         var categorySummary = product.getCategory() == null ? null : new com.aarah.backend.category.dto.CategorySummary(
                 product.getCategory().getId(),
-                product.getCategory().getName());
+                product.getCategory().getName(),
+                product.getCategory().getSlug());
         var variantDtos = variants.stream()
                 .map(ProductSizeMapper::toResponse)
                 .toList();
@@ -564,7 +688,8 @@ public class ProductServiceImpl implements ProductService {
         int totalStock = variants.stream().mapToInt(v -> v.getStock() == null ? 0 : v.getStock()).sum();
         var categorySummary = product.getCategory() == null ? null : new com.aarah.backend.category.dto.CategorySummary(
                 product.getCategory().getId(),
-                product.getCategory().getName());
+                product.getCategory().getName(),
+                product.getCategory().getSlug());
         var variantDtos = variants.stream().map(ProductSizeMapper::toResponse).toList();
         var imageDtos = images.stream()
                 .map(img -> new ProductImageResponse(img.getId(), img.getImageUrl(), img.getIsPrimary(), img.getDisplayOrder()))
@@ -600,8 +725,9 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Page<ProductResponse> storefrontProducts(String category, String search, String sortBy,
-                                                    String size, String fabric, int page, int pageSize) {
-        var spec = ProductSpecification.storefrontFilter(category, search, fabric, size, sortBy);
+                                                    String size, String fabric, Boolean bestSeller,
+                                                    Boolean newArrival, int page, int pageSize) {
+        var spec = ProductSpecification.storefrontFilter(category, search, fabric, size, sortBy, bestSeller, newArrival);
         Page<Product> result = productRepository.findAll(spec, PageRequest.of(page, pageSize));
         return result.map(p -> {
             String imageUrl = productImageRepository
@@ -658,8 +784,16 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    public List<AdminProductResponse> listAllProductsForAdmin() {
-        return productRepository.findAll()
+    public List<AdminProductResponse> listAllProductsForAdmin(Long categoryId) {
+        List<Product> products;
+
+        if (categoryId != null) {
+            products = productRepository.findByCategoryId(categoryId);
+        } else {
+            products = productRepository.findAll();
+        }
+
+        return products
                 .stream()
                 .map(this::toAdminResponse)
                 .toList();

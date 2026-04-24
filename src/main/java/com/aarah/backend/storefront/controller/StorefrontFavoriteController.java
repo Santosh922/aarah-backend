@@ -1,5 +1,6 @@
 package com.aarah.backend.storefront.controller;
 
+import com.aarah.backend.common.api.ApiResponse;
 import com.aarah.backend.favorite.dto.FavoriteRequest;
 import com.aarah.backend.favorite.dto.FavoriteResponse;
 import com.aarah.backend.favorite.dto.WishlistItemResponse;
@@ -30,6 +31,15 @@ public class StorefrontFavoriteController {
         User u = userRepository.findByEmail(authentication.getName())
                 .orElseThrow(() -> new RuntimeException("User not found"));
         return favoriteService.add(u.getId(), request);
+    }
+
+    @DeleteMapping("/{productId}")
+    public ApiResponse<Void> remove(@PathVariable Long productId, Authentication authentication) {
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        favoriteService.remove(user.getId(), productId);
+        return ApiResponse.success("Removed from favorites", null);
     }
 
     /**

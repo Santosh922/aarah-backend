@@ -4,6 +4,7 @@ import com.aarah.backend.product.dto.AdminProductResponse;
 import com.aarah.backend.product.dto.AdminProductCreateRequest;
 import com.aarah.backend.product.dto.ProductResponse;
 import com.aarah.backend.product.service.ProductService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.List;
  * Admin product catalog APIs.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/products")
 public class AdminProductController {
 
@@ -22,8 +24,8 @@ public class AdminProductController {
     }
 
     @GetMapping
-    public List<AdminProductResponse> list() {
-        return productService.listAllProductsForAdmin();
+    public List<AdminProductResponse> list(@RequestParam(required = false) Long categoryId) {
+        return productService.listAllProductsForAdmin(categoryId);
     }
 
     @GetMapping("/{id}")

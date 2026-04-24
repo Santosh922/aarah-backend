@@ -2,6 +2,7 @@ package com.aarah.backend.order.service;
 
 import com.aarah.backend.order.dto.OrderRequest;
 import com.aarah.backend.order.dto.OrderResponse;
+import com.aarah.backend.order.dto.OrderStatusPatchRequest;
 import com.aarah.backend.order.dto.OrderTrackingPatchRequest;
 import com.aarah.backend.order.dto.OrderTrackingResponse;
 import com.aarah.backend.order.entity.Order;
@@ -10,6 +11,7 @@ import com.aarah.backend.user.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -95,13 +97,24 @@ public interface OrderService {
     Page<OrderResponse> getAllOrdersForAdmin(OrderStatus status, String search, Pageable pageable);
 
     /**
+     * Admin paginated order search with optional createdAt lower bound.
+     *
+     * @param status optional status
+     * @param search optional search text
+     * @param fromDate optional createdAt lower bound
+     * @param pageable page request
+     * @return page of order responses
+     */
+    Page<OrderResponse> getAllOrdersForAdmin(OrderStatus status, String search, LocalDateTime fromDate, Pageable pageable);
+
+    /**
      * Updates order status by internal order id.
      *
      * @param orderId internal id
-     * @param status new status
+     * @param request raw UI/backend status value
      * @return updated order
      */
-    OrderResponse updateOrderStatusById(Long orderId, OrderStatus status);
+    OrderResponse updateOrderStatusById(Long orderId, OrderStatusPatchRequest request);
 
     /**
      * Fetches tracking details by internal order id.

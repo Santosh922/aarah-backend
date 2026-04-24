@@ -1,12 +1,12 @@
 package com.aarah.backend.review.service.impl;
 
 import com.aarah.backend.exception.BadRequestException;
+import com.aarah.backend.exception.ConflictException;
 import com.aarah.backend.exception.ResourceNotFoundException;
 import com.aarah.backend.order.repository.OrderItemRepository;
 import com.aarah.backend.product.entity.Product;
 import com.aarah.backend.product.repository.ProductRepository;
 import com.aarah.backend.review.dto.ReviewCreateRequest;
-import com.aarah.backend.review.dto.ReviewPatchRequest;
 import com.aarah.backend.review.dto.ReviewResponse;
 import com.aarah.backend.review.entity.Review;
 import com.aarah.backend.review.enums.ReviewStatus;
@@ -17,10 +17,11 @@ import com.aarah.backend.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Enforces purchase-before-review.
+ * Enforces purchase-before-review and admin moderation transitions.
  */
 @Service
 public class ReviewServiceImpl implements ReviewService {
@@ -41,19 +42,53 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    public List<ReviewResponse> listAllForAdmin() {
-        return reviewRepository.findAllSortedByNewest().stream()
-                .map(this::toResponse)
+    public List<ReviewResponse> listForAdmin(ReviewStatus status) {
+        if (status == null) {
+            throw new BadRequestException("status is required");
+        }
+        return reviewRepository.findByStatusOrderByCreatedAtDesc(status).stream()
+                .map(this::toAdminResponse)
                 .toList();
     }
 
     @Override
     @Transactional
-    public ReviewResponse patch(Long id, ReviewPatchRequest request) {
+    public ReviewResponse approve(Long id, Long moderatorUserId) {
+        if (moderatorUserId == null) {
+            throw new BadRequestException("Moderator is required");
+        }
         Review r = reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
-        r.setStatus(request.getStatus());
-        return toResponse(reviewRepository.save(r));
+        return switch (r.getStatus()) {
+            case PENDING -> {
+                r.setStatus(ReviewStatus.APPROVED);
+                r.setModeratedAt(LocalDateTime.now());
+                r.setModeratedBy(userRepository.getReferenceById(moderatorUserId));
+                yield toResponse(reviewRepository.save(r));
+            }
+            case APPROVED -> throw new ConflictException("Review is already approved");
+            case REJECTED -> throw new BadRequestException("Cannot approve a rejected review");
+        };
+    }
+
+    @Override
+    @Transactional
+    public ReviewResponse reject(Long id, Long moderatorUserId) {
+        if (moderatorUserId == null) {
+            throw new BadRequestException("Moderator is required");
+        }
+        Review r = reviewRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        return switch (r.getStatus()) {
+            case PENDING -> {
+                r.setStatus(ReviewStatus.REJECTED);
+                r.setModeratedAt(LocalDateTime.now());
+                r.setModeratedBy(userRepository.getReferenceById(moderatorUserId));
+                yield toResponse(reviewRepository.save(r));
+            }
+            case REJECTED -> throw new ConflictException("Review is already rejected");
+            case APPROVED -> throw new BadRequestException("Cannot reject an approved review");
+        };
     }
 
     @Override
@@ -91,7 +126,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     private ReviewResponse toResponse(Review r) {
-        return new ReviewResponse(
+        ReviewResponse resp = new ReviewResponse(
                 r.getId(),
                 r.getUser().getId(),
                 r.getProduct().getId(),
@@ -100,5 +135,29 @@ public class ReviewServiceImpl implements ReviewService {
                 r.getStatus(),
                 r.getCreatedAt()
         );
+        attachModeration(r, resp);
+        return resp;
+    }
+
+    private void attachModeration(Review r, ReviewResponse resp) {
+        resp.setModeratedAt(r.getModeratedAt());
+        if (r.getModeratedBy() != null) {
+            User m = r.getModeratedBy();
+            resp.setModeratedByUserId(m.getId());
+            String modName = (m.getFirstName() + " " + m.getLastName()).trim();
+            resp.setModeratedByName(modName.isEmpty() ? null : modName);
+        }
+    }
+
+    private ReviewResponse toAdminResponse(Review r) {
+        ReviewResponse resp = toResponse(r);
+        User u = r.getUser();
+        Product p = r.getProduct();
+        String name = (u.getFirstName() + " " + u.getLastName()).trim();
+        resp.setReviewerName(name.isEmpty() ? null : name);
+        resp.setReviewerEmail(u.getEmail());
+        resp.setProductName(p.getName());
+        resp.setProductSlug(p.getSlug());
+        return resp;
     }
 }

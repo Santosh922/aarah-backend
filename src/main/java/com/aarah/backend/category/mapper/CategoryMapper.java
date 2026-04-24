@@ -17,7 +17,7 @@ public class CategoryMapper {
      * @param category category entity
      * @return category response DTO
      */
-    public static CategoryResponse toResponse(Category category) {
+    public static CategoryResponse toResponse(Category category, Long productCount) {
 
         Long parentId = null;
 
@@ -25,13 +25,17 @@ public class CategoryMapper {
             parentId = category.getParent().getId();
         }
 
-        return new CategoryResponse(
+        CategoryResponse response = new CategoryResponse(
                 category.getId(),
                 category.getName(),
                 category.getSlug(),
                 category.getDescription(),
                 parentId,
-                category.getIsActive()
+                category.getIsActive(),
+                productCount
         );
+        response.setImage(category.getImage());
+        response.setBannerImage(category.getBannerImage());
+        return response;
     }
 }

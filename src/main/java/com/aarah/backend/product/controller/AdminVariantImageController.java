@@ -4,6 +4,7 @@ import com.aarah.backend.product.dto.VariantImageRequest;
 import com.aarah.backend.product.dto.VariantImageResponse;
 import com.aarah.backend.product.service.VariantImageService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.List;
  * Admin APIs for variant-specific images.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/variants/{variantId}/images")
 public class AdminVariantImageController {
 

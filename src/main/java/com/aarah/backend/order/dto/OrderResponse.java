@@ -98,6 +98,16 @@ public class OrderResponse {
     private String shippingCountry;
 
     /**
+     * Courier partner name for shipment tracking.
+     */
+    private String courierName;
+
+    /**
+     * External shipment tracking id.
+     */
+    private String trackingId;
+
+    /**
      * List of order items.
      */
     private List<OrderItemResponse> items;
@@ -233,6 +243,22 @@ public class OrderResponse {
 
     public void setShippingCountry(String shippingCountry) {
         this.shippingCountry = shippingCountry;
+    }
+
+    public String getCourierName() {
+        return courierName;
+    }
+
+    public void setCourierName(String courierName) {
+        this.courierName = courierName;
+    }
+
+    public String getTrackingId() {
+        return trackingId;
+    }
+
+    public void setTrackingId(String trackingId) {
+        this.trackingId = trackingId;
     }
 
     public List<OrderItemResponse> getItems() {

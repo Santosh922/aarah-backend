@@ -53,4 +53,10 @@ public interface ProductImageRepository extends JpaRepository<ProductImage, Long
      * N+1 query problems.
      */
     List<ProductImage> findByProductIdInAndIsPrimaryTrue(List<Long> productIds);
+
+    /**
+     * Retrieves all images for multiple products.
+     * Used as cart fallback when a product has no primary image.
+     */
+    List<ProductImage> findByProductIdIn(List<Long> productIds);
 }

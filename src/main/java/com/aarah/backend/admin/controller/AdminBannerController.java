@@ -5,6 +5,7 @@ import com.aarah.backend.content.dto.BannerRequest;
 import com.aarah.backend.content.dto.BannerResponse;
 import com.aarah.backend.content.service.ContentService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.List;
  * Banner management.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/banners")
 public class AdminBannerController {
 

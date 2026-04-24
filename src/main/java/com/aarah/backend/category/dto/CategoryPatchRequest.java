@@ -13,6 +13,8 @@ public class CategoryPatchRequest {
     private String description;
     private Long parentId;
     private Boolean isActive;
+    private String image;
+    private String bannerImage;
 
     public Long getId() {
         return id;
@@ -52,5 +54,21 @@ public class CategoryPatchRequest {
 
     public void setIsActive(Boolean active) {
         isActive = active;
+    }
+
+    public String getImage() {
+        return image;
+    }
+
+    public void setImage(String image) {
+        this.image = image;
+    }
+
+    public String getBannerImage() {
+        return bannerImage;
+    }
+
+    public void setBannerImage(String bannerImage) {
+        this.bannerImage = bannerImage;
     }
 }

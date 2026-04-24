@@ -23,6 +23,12 @@ public class ApiResponseBodyAdvice implements ResponseBodyAdvice<Object> {
      */
     @Override
     public boolean supports(MethodParameter returnType, Class converterType) {
+        if (returnType.getContainingClass().isAnnotationPresent(SkipApiResponseWrapper.class)) {
+            return false;
+        }
+        if (returnType.hasMethodAnnotation(SkipApiResponseWrapper.class)) {
+            return false;
+        }
         return true;
     }
 

@@ -76,6 +76,26 @@ public class JwtService {
     }
 
     /**
+     * Reads {@code roles} (list) and/or {@code role} (string) claims for merging into Spring authorities.
+     */
+    public List<String> extractRoleStrings(String token) {
+        return extractClaim(token, claims -> {
+            Object roles = claims.get("roles");
+            if (roles instanceof List<?> list) {
+                return list.stream()
+                        .map(Object::toString)
+                        .filter(s -> s != null && !s.isBlank())
+                        .toList();
+            }
+            Object role = claims.get("role");
+            if (role != null) {
+                return List.of(String.valueOf(role));
+            }
+            return List.of();
+        });
+    }
+
+    /**
      * Extract any claim
      */
     public <T> T extractClaim(String token, Function<Claims, T> resolver) {

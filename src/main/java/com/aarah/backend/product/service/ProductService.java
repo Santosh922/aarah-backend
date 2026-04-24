@@ -103,7 +103,8 @@ public interface ProductService {
      * @return page of summaries
      */
     Page<ProductResponse> storefrontProducts(String category, String search, String sortBy,
-                                              String size, String fabric, int page, int pageSize);
+                                              String size, String fabric, Boolean bestSeller,
+                                              Boolean newArrival, int page, int pageSize);
 
     /**
      * Storefront PDP payload for an active product.
@@ -118,7 +119,7 @@ public interface ProductService {
      *
      * @return all rows
      */
-    List<AdminProductResponse> listAllProductsForAdmin();
+    List<AdminProductResponse> listAllProductsForAdmin(Long categoryId);
     AdminProductResponse getAdminProduct(Long id);
     ProductResponse patchProduct(com.aarah.backend.product.dto.ProductPatchRequest request);
 }

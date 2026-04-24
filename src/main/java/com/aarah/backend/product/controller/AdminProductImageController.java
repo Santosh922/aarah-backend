@@ -4,6 +4,7 @@ import com.aarah.backend.product.dto.ProductImageRequest;
 import com.aarah.backend.product.dto.ProductImageResponse;
 import com.aarah.backend.product.service.ProductImageService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.List;
  * Admin product gallery.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/products/{productId}/images")
 public class AdminProductImageController {
 

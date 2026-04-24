@@ -9,7 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -101,18 +103,86 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
      */
     @Query("""
             select o from Order o
-            where (:status is null or o.status = :status)
+            where (coalesce(:status, o.status) = o.status)
+              and (o.createdAt >= coalesce(:fromDate, o.createdAt))
               and (
-                    :search is null or :search = '' or
-                    lower(o.orderNumber) like lower(concat('%', :search, '%')) or
-                    lower(concat(o.shippingFirstName, ' ', o.shippingLastName)) like lower(concat('%', :search, '%')) or
-                    lower(coalesce(o.trackingId, '')) like lower(concat('%', :search, '%'))
+                    coalesce(:search, '') = '' or
+                    lower(o.orderNumber) like lower(concat('%', coalesce(:search, ''), '%')) or
+                    lower(concat(o.shippingFirstName, ' ', o.shippingLastName)) like lower(concat('%', coalesce(:search, ''), '%')) or
+                    lower(coalesce(o.trackingId, '')) like lower(concat('%', coalesce(:search, ''), '%'))
                   )
             order by o.createdAt desc
             """)
     Page<Order> searchForAdmin(@Param("status") OrderStatus status,
                                @Param("search") String search,
+                               @Param("fromDate") LocalDateTime fromDate,
                                Pageable pageable);
+
+    /**
+     * Admin page with status/date filters and no search text.
+     */
+    @Query("""
+            select o from Order o
+            where (coalesce(:status, o.status) = o.status)
+              and (o.createdAt >= coalesce(:fromDate, o.createdAt))
+            order by o.createdAt desc
+            """)
+    Page<Order> searchForAdminNoSearch(@Param("status") OrderStatus status,
+                                       @Param("fromDate") LocalDateTime fromDate,
+                                       Pageable pageable);
+
+    /**
+     * Admin status counts for current search text.
+     *
+     * @param search optional text against order number, shipping name, or tracking id
+     * @return rows [status, count]
+     */
+    @Query("""
+            select o.status, count(o) from Order o
+            where (coalesce(:status, o.status) = o.status)
+              and (o.createdAt >= coalesce(:fromDate, o.createdAt))
+              and (
+                    coalesce(:search, '') = '' or
+                    lower(o.orderNumber) like lower(concat('%', coalesce(:search, ''), '%')) or
+                    lower(concat(o.shippingFirstName, ' ', o.shippingLastName)) like lower(concat('%', coalesce(:search, ''), '%')) or
+                    lower(coalesce(o.trackingId, '')) like lower(concat('%', coalesce(:search, ''), '%'))
+                  )
+            group by o.status
+            """)
+    List<Object[]> countByStatusForAdminFilters(@Param("status") OrderStatus status,
+                                                @Param("search") String search,
+                                                @Param("fromDate") LocalDateTime fromDate);
+
+    /**
+     * Admin grouped status counts with status/date filters and no search.
+     */
+    @Query("""
+            select o.status, count(o) from Order o
+            where (coalesce(:status, o.status) = o.status)
+              and (o.createdAt >= coalesce(:fromDate, o.createdAt))
+            group by o.status
+            """)
+    List<Object[]> countByStatusForAdminFiltersNoSearch(@Param("status") OrderStatus status,
+                                                        @Param("fromDate") LocalDateTime fromDate);
+
+    /**
+     * Admin status counts for current search text.
+     *
+     * @param search optional text against order number, shipping name, or tracking id
+     * @return rows [status, count]
+     */
+    @Deprecated(forRemoval = false)
+    @Query("""
+            select o.status, count(o) from Order o
+            where (
+                    coalesce(:search, '') = '' or
+                    lower(o.orderNumber) like lower(concat('%', coalesce(:search, ''), '%')) or
+                    lower(concat(o.shippingFirstName, ' ', o.shippingLastName)) like lower(concat('%', coalesce(:search, ''), '%')) or
+                    lower(coalesce(o.trackingId, '')) like lower(concat('%', coalesce(:search, ''), '%'))
+                  )
+            group by o.status
+            """)
+    List<Object[]> countByStatusForAdminSearch(@Param("search") String search);
 
     /**
      * Recent orders for dashboard.
@@ -137,4 +207,62 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             order by cast(o.createdAt as date)
             """)
     List<Object[]> revenueByDaySince(@Param("start") LocalDateTime start);
+
+    /**
+     * Sum order totals per user (excludes cancelled orders from spend).
+     *
+     * @param userIds customer user ids
+     * @return rows [userId, sum]
+     */
+    @Query("""
+            select o.user.id, coalesce(sum(o.totalAmount), 0)
+            from Order o
+            where o.user.id in :userIds
+              and o.status <> com.aarah.backend.order.enums.OrderStatus.CANCELLED
+            group by o.user.id
+            """)
+    List<Object[]> sumNonCancelledTotalsGroupedByUserId(@Param("userIds") Collection<Long> userIds);
+
+    /**
+     * Total non-cancelled order revenue (all users).
+     */
+    @Query("""
+            select coalesce(sum(o.totalAmount), 0) from Order o
+            where o.status <> com.aarah.backend.order.enums.OrderStatus.CANCELLED
+            """)
+    BigDecimal sumTotalRevenueExcludingCancelled();
+
+    /**
+     * Order counts per user (all statuses).
+     */
+    @Query("select o.user.id, count(o) from Order o where o.user.id in :userIds group by o.user.id")
+    List<Object[]> countOrdersGroupedByUserId(@Param("userIds") Collection<Long> userIds);
+
+    /**
+     * Cancelled order counts per user.
+     */
+    @Query("""
+            select o.user.id, count(o) from Order o
+            where o.user.id in :userIds and o.status = com.aarah.backend.order.enums.OrderStatus.CANCELLED
+            group by o.user.id
+            """)
+    List<Object[]> countCancelledOrdersGroupedByUserId(@Param("userIds") Collection<Long> userIds);
+
+    @Query("select o.user.id, max(o.createdAt) from Order o where o.user.id in :userIds group by o.user.id")
+    List<Object[]> maxOrderCreatedAtGroupedByUserId(@Param("userIds") Collection<Long> userIds);
+
+    /**
+     * Top spending customers (USER role) by lifetime non-cancelled order total.
+     */
+    @Query("""
+            select u.id, concat(u.firstName, ' ', u.lastName), coalesce(sum(o.totalAmount), 0)
+            from Order o
+            join o.user u
+            join u.role r
+            where r.name = 'USER'
+              and o.status <> com.aarah.backend.order.enums.OrderStatus.CANCELLED
+            group by u.id, u.firstName, u.lastName
+            order by coalesce(sum(o.totalAmount), 0) desc
+            """)
+    List<Object[]> findTopSpendingCustomers(Pageable pageable);
 }

@@ -1,15 +1,19 @@
 package com.aarah.backend.order.controller;
 
 import com.aarah.backend.common.api.PageResponse;
+import com.aarah.backend.common.api.SkipApiResponseWrapper;
 import com.aarah.backend.order.dto.OrderResponse;
+import com.aarah.backend.order.dto.admin.AdminOrdersResponse;
 import com.aarah.backend.order.dto.OrderStatusPatchRequest;
 import com.aarah.backend.order.dto.OrderTrackingPatchRequest;
 import com.aarah.backend.order.dto.OrderTrackingResponse;
 import com.aarah.backend.order.enums.OrderStatus;
+import com.aarah.backend.order.service.AdminOrderQueryService;
 import com.aarah.backend.order.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -27,27 +31,32 @@ import java.util.List;
  * Base path: /api/admin/orders
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/orders")
 public class AdminOrderController {
 
     private final OrderService orderService;
+    private final AdminOrderQueryService adminOrderQueryService;
 
-    public AdminOrderController(OrderService orderService) {
+    public AdminOrderController(OrderService orderService,
+                                AdminOrderQueryService adminOrderQueryService) {
         this.orderService = orderService;
+        this.adminOrderQueryService = adminOrderQueryService;
     }
 
     /**
      * Retrieves all orders with pagination and filters.
      */
+    @SkipApiResponseWrapper
     @GetMapping
-    public PageResponse<OrderResponse> getAllOrders(
-            @RequestParam(required = false) OrderStatus status,
+    public AdminOrdersResponse getAllOrders(
+            @RequestParam(defaultValue = "All") String status,
             @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) String assigneeId,
+            @RequestParam(defaultValue = "all") String dateRange,
+            @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
-        return PageResponse.from(
-                orderService.getAllOrdersForAdmin(status, search, PageRequest.of(page, pageSize))
-        );
+        return adminOrderQueryService.getOrders(status, search, assigneeId, dateRange, page, pageSize);
     }
 
     /**
@@ -67,22 +76,12 @@ public class AdminOrderController {
     }
 
     /**
-     * Updates order status.
-     */
-    @PutMapping("/{orderNumber}/status")
-    public OrderResponse updateStatus(@PathVariable String orderNumber,
-                                      @RequestParam OrderStatus status) {
-
-        return orderService.updateOrderStatus(orderNumber, status);
-    }
-
-    /**
      * Updates order status by internal id (new contract).
      */
     @PatchMapping("/{id}/status")
     public OrderResponse updateStatusById(@PathVariable Long id,
                                           @Valid @RequestBody OrderStatusPatchRequest request) {
-        return orderService.updateOrderStatusById(id, request.getStatus());
+        return orderService.updateOrderStatusById(id, request);
     }
 
     /**

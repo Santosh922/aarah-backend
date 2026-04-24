@@ -4,6 +4,7 @@ import com.aarah.backend.exception.BadRequestException;
 import com.aarah.backend.upload.dto.AdminUploadResponse;
 import com.aarah.backend.upload.service.ObjectStorageService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
  * Admin multipart upload to local {@code /uploads} storage.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/upload")
 public class AdminUploadController {
 

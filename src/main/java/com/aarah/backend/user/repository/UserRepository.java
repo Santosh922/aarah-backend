@@ -1,12 +1,15 @@
 package com.aarah.backend.user.repository;
 
 import com.aarah.backend.user.entity.User;
+import com.aarah.backend.user.enums.UserStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -72,6 +75,27 @@ public interface UserRepository extends JpaRepository<User, Long> {
             select u from User u
             join u.role r
             where r.name = 'USER'
+              and (:status is null or u.status = :status)
+              and (
+                    :search is null or :search = '' or
+                    lower(u.firstName) like lower(concat('%', :search, '%')) or
+                    lower(u.lastName) like lower(concat('%', :search, '%')) or
+                    lower(u.email) like lower(concat('%', :search, '%')) or
+                    lower(u.phoneNumber) like lower(concat('%', :search, '%'))
+                  )
+            """)
+    Page<User> findCustomers(@Param("search") String search,
+                             @Param("status") UserStatus status,
+                             Pageable pageable);
+
+    /**
+     * Same filters as {@link #findCustomers(String, UserStatus, Pageable)} without paging (admin analytics / in-memory sort).
+     */
+    @Query("""
+            select u from User u
+            join u.role r
+            where r.name = 'USER'
+              and (:status is null or u.status = :status)
               and (
                     :search is null or :search = '' or
                     lower(u.firstName) like lower(concat('%', :search, '%')) or
@@ -81,7 +105,24 @@ public interface UserRepository extends JpaRepository<User, Long> {
                   )
             order by u.createdAt desc
             """)
-    Page<User> findCustomers(@Param("search") String search, Pageable pageable);
+    List<User> findCustomersList(@Param("search") String search, @Param("status") UserStatus status);
+
+    @Query("""
+            select count(u) from User u join u.role r
+            where r.name = 'USER' and u.status = :status
+            """)
+    long countCustomersByStatus(@Param("status") UserStatus status);
+
+    @Query("""
+            select count(u) from User u join u.role r
+            where r.name = 'USER' and u.createdAt >= :since
+            """)
+    long countCustomersCreatedSince(@Param("since") LocalDateTime since);
+
+    @Query("""
+            select u.id from User u join u.role r where r.name = 'USER'
+            """)
+    List<Long> findAllCustomerUserIds();
 
     /**
      * Counts all users by role name.

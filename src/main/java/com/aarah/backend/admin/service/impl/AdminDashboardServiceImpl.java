@@ -50,7 +50,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     public AdminDashboardResponse getDashboard(String range) {
         LocalDateTime start = startOfRange(range);
 
-        var ordersPage = orderRepository.searchForAdmin(null, null, PageRequest.of(0, 100000));
+        var ordersPage = orderRepository.searchForAdminNoSearch(null, null, PageRequest.of(0, 100000));
         var orders = ordersPage.getContent().stream()
                 .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(start))
                 .toList();

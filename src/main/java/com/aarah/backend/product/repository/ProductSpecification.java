@@ -33,7 +33,9 @@ public final class ProductSpecification {
             String search,
             String fabric,
             String size,
-            String sortBy) {
+            String sortBy,
+            Boolean bestSeller,
+            Boolean newArrival) {
 
         return (root, query, cb) -> {
             if (query != null && size != null && !size.isBlank()) {
@@ -68,6 +70,14 @@ public final class ProductSpecification {
                 } catch (IllegalArgumentException ignored) {
                     p.add(cb.disjunction());
                 }
+            }
+
+            if (bestSeller != null && bestSeller) {
+                p.add(cb.isTrue(root.get("isBestSeller")));
+            }
+
+            if (newArrival != null && newArrival) {
+                p.add(cb.isTrue(root.get("isNewArrival")));
             }
 
             if (query != null && Product.class.equals(query.getResultType())) {

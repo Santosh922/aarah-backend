@@ -26,6 +26,8 @@ public class AdminProductCreateRequest {
     private String fabric;
     private String status;
     private Boolean featured;
+    private Boolean bestSeller;
+    private Boolean newArrival;
     private List<String> tags;
     private SeoRequest seo;
     private List<ImageRequest> images;
@@ -151,6 +153,22 @@ public class AdminProductCreateRequest {
         this.featured = featured;
     }
 
+    public Boolean getBestSeller() {
+        return bestSeller;
+    }
+
+    public void setBestSeller(Boolean bestSeller) {
+        this.bestSeller = bestSeller;
+    }
+
+    public Boolean getNewArrival() {
+        return newArrival;
+    }
+
+    public void setNewArrival(Boolean newArrival) {
+        this.newArrival = newArrival;
+    }
+
     public List<String> getTags() {
         return tags;
     }
@@ -274,12 +292,21 @@ public class AdminProductCreateRequest {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class VariantRequest {
+        private Long id;
         private String size;
         private String color;
         private String colorHex;
         private Integer stock;
         private String sku;
         private BigDecimal variantPrice;
+
+        public Long getId() {
+            return id;
+        }
+
+        public void setId(Long id) {
+            this.id = id;
+        }
 
         public String getSize() {
             return size;

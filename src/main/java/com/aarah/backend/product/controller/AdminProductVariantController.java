@@ -4,6 +4,7 @@ import com.aarah.backend.product.dto.ProductSizeRequest;
 import com.aarah.backend.product.dto.ProductSizeResponse;
 import com.aarah.backend.product.service.ProductSizeService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.List;
  * Admin APIs for product variants (size/color/stock).
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/products/{productId}/variants")
 public class AdminProductVariantController {
 

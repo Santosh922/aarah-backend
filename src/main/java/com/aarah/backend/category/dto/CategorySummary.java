@@ -7,10 +7,12 @@ public class CategorySummary {
 
     private Long id;
     private String name;
+    private String slug;
 
-    public CategorySummary(Long id, String name) {
+    public CategorySummary(Long id, String name, String slug) {
         this.id = id;
         this.name = name;
+        this.slug = slug;
     }
 
     public Long getId() {
@@ -19,5 +21,9 @@ public class CategorySummary {
 
     public String getName() {
         return name;
+    }
+
+    public String getSlug() {
+        return slug;
     }
 }

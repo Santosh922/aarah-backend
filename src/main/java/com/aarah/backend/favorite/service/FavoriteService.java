@@ -10,6 +10,7 @@ import com.aarah.backend.favorite.dto.WishlistItemResponse;
 public interface FavoriteService {
 
     FavoriteResponse add(Long authenticatedUserId, FavoriteRequest request);
+    void remove(Long userId, Long productId);
 
     /**
      * Lists current user's wishlist.

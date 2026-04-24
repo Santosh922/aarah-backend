@@ -61,6 +61,8 @@ public final class OrderMapper {
         response.setShippingState(order.getShippingState());
         response.setShippingPostalCode(order.getShippingPostalCode());
         response.setShippingCountry(order.getShippingCountry());
+        response.setCourierName(order.getCourierName());
+        response.setTrackingId(order.getTrackingId());
 
         // Items mapping
         List<OrderItemResponse> itemResponses = new ArrayList<>();

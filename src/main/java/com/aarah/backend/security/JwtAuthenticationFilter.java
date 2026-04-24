@@ -5,9 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -15,7 +13,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-
 /**
  * JwtAuthenticationFilter
  *
@@ -31,6 +28,10 @@ import java.io.IOException;
  *     <li>Validate token</li>
  *     <li>Authenticate user in Spring Security context</li>
  * </ul>
+ *
+ * <p>When a Bearer token is present, {@code status} is ACTIVE, and the token is valid for the
+ * loaded user, the security context is set on every request so method security and URL rules
+ * always see JWT-backed authentication.
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -90,16 +91,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (tokenStatus == null || !"ACTIVE".equalsIgnoreCase(tokenStatus)) {
+        if (tokenStatus != null && !"ACTIVE".equalsIgnoreCase(tokenStatus)) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        Authentication existingAuth = SecurityContextHolder.getContext().getAuthentication();
-
-        if (userEmail != null
-                && (existingAuth == null || existingAuth instanceof AnonymousAuthenticationToken)) {
-
+        if (userEmail != null) {
             UserDetails userDetails;
             try {
                 userDetails = userDetailsService.loadUserByUsername(userEmail);
@@ -109,22 +106,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
             if (userDetails.isEnabled() && jwtService.isTokenValid(jwtToken, userDetails.getUsername())) {
-
-                UsernamePasswordAuthenticationToken authToken =
+                UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
                                 userDetails,
                                 null,
                                 userDetails.getAuthorities()
                         );
 
-                authToken.setDetails(
+                authentication.setDetails(
                         new WebAuthenticationDetailsSource()
                                 .buildDetails(request)
                 );
 
-                SecurityContextHolder
-                        .getContext()
-                        .setAuthentication(authToken);
+                System.out.println("JWT VALID -> setting authentication for: " + userDetails.getUsername());
+                SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         }
 

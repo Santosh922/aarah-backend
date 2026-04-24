@@ -14,8 +14,20 @@ public enum OrderStatus {
     /** Payment confirmed / order accepted for fulfillment. */
     CONFIRMED,
 
+    /** Internal processing has started. */
+    PROCESSING,
+
+    /** Order moved to fulfillment operations. */
+    FULFILLMENT,
+
+    /** Items are packed and ready for handover. */
+    PACKED,
+
     /** Order handed to carrier. */
     SHIPPED,
+
+    /** Courier has marked the shipment out for delivery. */
+    OUT_FOR_DELIVERY,
 
     /** Delivered to customer. */
     DELIVERED,

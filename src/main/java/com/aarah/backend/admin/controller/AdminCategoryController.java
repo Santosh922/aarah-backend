@@ -5,6 +5,7 @@ import com.aarah.backend.category.dto.CategoryRequest;
 import com.aarah.backend.category.dto.CategoryResponse;
 import com.aarah.backend.category.service.CategoryService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.List;
  * Category maintenance.
  */
 @RestController
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 @RequestMapping("/api/admin/categories")
 public class AdminCategoryController {
 

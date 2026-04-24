@@ -3,6 +3,7 @@ package com.aarah.backend.product.mapper;
 import com.aarah.backend.category.dto.CategorySummary;
 import com.aarah.backend.category.entity.Category;
 import com.aarah.backend.product.dto.AdminProductResponse;
+import com.aarah.backend.product.dto.ProductImageResponse;
 import com.aarah.backend.product.dto.ProductRequest;
 import com.aarah.backend.product.dto.ProductResponse;
 import com.aarah.backend.product.entity.Product;
@@ -39,7 +40,8 @@ public class ProductMapper {
         if (product.getCategory() != null) {
             categorySummary = new CategorySummary(
                     product.getCategory().getId(),
-                    product.getCategory().getName()
+                    product.getCategory().getName(),
+                    product.getCategory().getSlug()
             );
         }
 
@@ -49,6 +51,9 @@ public class ProductMapper {
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                 .map(ProductSizeMapper::toResponse)
                 .toList();
+        var imageDtos = imageUrl == null || imageUrl.isBlank()
+                ? List.<ProductImageResponse>of()
+                : List.of(new ProductImageResponse(null, imageUrl, true, 0));
 
         return new ProductResponse(
                 product.getId(),
@@ -81,7 +86,7 @@ public class ProductMapper {
                         product.getSeoSlug()
                 ),
                 variantDtos,
-                List.of()
+                imageDtos
         );
     }
 
@@ -92,7 +97,8 @@ public class ProductMapper {
         if (product.getCategory() != null) {
             categorySummary = new CategorySummary(
                     product.getCategory().getId(),
-                    product.getCategory().getName()
+                    product.getCategory().getName(),
+                    product.getCategory().getSlug()
             );
         }
 

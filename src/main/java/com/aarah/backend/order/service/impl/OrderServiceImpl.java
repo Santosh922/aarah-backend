@@ -1,5 +1,7 @@
 package com.aarah.backend.order.service.impl;
 
+import com.aarah.backend.admin.entity.AdminNotification;
+import com.aarah.backend.admin.repository.AdminNotificationRepository;
 import com.aarah.backend.address.entity.Address;
 import com.aarah.backend.address.repository.AddressRepository;
 import com.aarah.backend.cart.entity.Cart;
@@ -18,6 +20,7 @@ import com.aarah.backend.exception.ResourceNotFoundException;
 import com.aarah.backend.exception.UnauthorizedException;
 import com.aarah.backend.order.dto.OrderRequest;
 import com.aarah.backend.order.dto.OrderResponse;
+import com.aarah.backend.order.dto.OrderStatusPatchRequest;
 import com.aarah.backend.order.dto.OrderTrackingPatchRequest;
 import com.aarah.backend.order.dto.OrderTrackingResponse;
 import com.aarah.backend.order.dto.TimelineItem;
@@ -35,6 +38,8 @@ import com.aarah.backend.product.repository.ProductSizeRepository;
 import com.aarah.backend.product.util.ProductPricing;
 import com.aarah.backend.user.entity.User;
 import com.aarah.backend.user.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -46,6 +51,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -54,6 +60,8 @@ import java.util.Set;
  */
 @Service
 public class OrderServiceImpl implements OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -66,6 +74,7 @@ public class OrderServiceImpl implements OrderService {
     private final DiscountRepository discountRepository;
     private final ShippingCostService shippingCostService;
     private final DiscountRedemptionService discountRedemptionService;
+    private final AdminNotificationRepository adminNotificationRepository;
 
     /**
      * Constructs the service with required repositories.
@@ -80,7 +89,8 @@ public class OrderServiceImpl implements OrderService {
                             DiscountEngine discountEngine,
                             DiscountRepository discountRepository,
                             ShippingCostService shippingCostService,
-                            DiscountRedemptionService discountRedemptionService) {
+                            DiscountRedemptionService discountRedemptionService,
+                            AdminNotificationRepository adminNotificationRepository) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.cartRepository = cartRepository;
@@ -92,6 +102,7 @@ public class OrderServiceImpl implements OrderService {
         this.discountRepository = discountRepository;
         this.shippingCostService = shippingCostService;
         this.discountRedemptionService = discountRedemptionService;
+        this.adminNotificationRepository = adminNotificationRepository;
     }
 
     /**
@@ -221,6 +232,7 @@ public class OrderServiceImpl implements OrderService {
             savedOrder.setAppliedDiscountId(lockedDiscount.getId());
         }
         orderRepository.save(savedOrder);
+        createOrderNotification(savedOrder);
 
         List<OrderItem> orderItems = orderItemRepository.findByOrder(savedOrder);
         return OrderMapper.toResponse(savedOrder, orderItems);
@@ -228,6 +240,24 @@ public class OrderServiceImpl implements OrderService {
 
     private String generateOrderNumber() {
         return "ARH-" + System.currentTimeMillis();
+    }
+
+    private void createOrderNotification(Order order) {
+        Long orderId = order.getId();
+        if (orderId == null) {
+            return;
+        }
+        try {
+            AdminNotification notification = new AdminNotification();
+            notification.setTitle("New Order");
+            notification.setMessage("Order #" + orderId + " has been placed");
+            notification.setType("ORDER");
+            notification.setReferenceId(String.valueOf(orderId));
+            notification.setRead(false);
+            adminNotificationRepository.save(notification);
+        } catch (Exception ex) {
+            log.warn("Failed to create admin notification for order {}", orderId, ex);
+        }
     }
 
     /**
@@ -357,7 +387,14 @@ public class OrderServiceImpl implements OrderService {
      */
     @Override
     public Page<OrderResponse> getAllOrdersForAdmin(OrderStatus status, String search, Pageable pageable) {
-        Page<Order> ordersPage = orderRepository.searchForAdmin(status, search, pageable);
+        return getAllOrdersForAdmin(status, search, null, pageable);
+    }
+
+    @Override
+    public Page<OrderResponse> getAllOrdersForAdmin(OrderStatus status, String search, LocalDateTime fromDate, Pageable pageable) {
+        Page<Order> ordersPage = (search == null || search.isBlank())
+                ? orderRepository.searchForAdminNoSearch(status, fromDate, pageable)
+                : orderRepository.searchForAdmin(status, search, fromDate, pageable);
         return ordersPage.map(order -> {
             List<OrderItem> items = orderItemRepository.findByOrder(order);
             return OrderMapper.toResponse(order, items);
@@ -394,7 +431,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         if (status == OrderStatus.CANCELLED
-                && (current == OrderStatus.PENDING || current == OrderStatus.CONFIRMED)) {
+                && shouldRestoreStockOnCancel(current)) {
             restoreStock(order);
         }
         if (status == OrderStatus.RETURNED && current == OrderStatus.DELIVERED) {
@@ -418,10 +455,51 @@ public class OrderServiceImpl implements OrderService {
      */
     @Override
     @Transactional
-    public OrderResponse updateOrderStatusById(Long orderId, OrderStatus status) {
+    public OrderResponse updateOrderStatusById(Long orderId, OrderStatusPatchRequest request) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
-        return updateOrderStatus(order.getOrderNumber(), status);
+        OrderStatus newStatus = parseIncomingStatus(request.getStatus());
+        OrderStatus currentStatus = order.getStatus();
+        boolean hasTrackingUpdate = hasText(request.getTrackingId()) || hasText(request.getCourierName());
+
+        if (currentStatus != OrderStatus.SHIPPED && hasTrackingUpdate && newStatus != OrderStatus.SHIPPED) {
+            throw new BadRequestException("Tracking can only be set when order is SHIPPED");
+        }
+
+        if (currentStatus != OrderStatus.SHIPPED && newStatus == OrderStatus.SHIPPED) {
+            String trackingId = request.getTrackingId();
+            String courierName = request.getCourierName();
+            if (trackingId == null || trackingId.isBlank()
+                    || courierName == null || courierName.isBlank()) {
+                throw new BadRequestException("Tracking ID and courier name are required when status is SHIPPED");
+            }
+            order.setTrackingId(trackingId.trim());
+            order.setCourierName(courierName.trim());
+            order.setUpdatedAt(LocalDateTime.now());
+            orderRepository.save(order);
+        }
+
+        if (currentStatus == OrderStatus.SHIPPED) {
+            boolean trackingUpdated = false;
+            if (hasText(request.getTrackingId())) {
+                order.setTrackingId(request.getTrackingId().trim());
+                trackingUpdated = true;
+            }
+            if (hasText(request.getCourierName())) {
+                order.setCourierName(request.getCourierName().trim());
+                trackingUpdated = true;
+            }
+            if (trackingUpdated) {
+                order.setUpdatedAt(LocalDateTime.now());
+                orderRepository.save(order);
+            }
+            if (newStatus == OrderStatus.SHIPPED) {
+                List<OrderItem> items = orderItemRepository.findByOrder(order);
+                return OrderMapper.toResponse(order, items);
+            }
+        }
+
+        return updateOrderStatus(order.getOrderNumber(), newStatus);
     }
 
     /**
@@ -491,7 +569,11 @@ public class OrderServiceImpl implements OrderService {
         if (current == OrderStatus.RETURNED) {
             items.add(new TimelineItem(OrderStatus.PENDING, created));
             items.add(new TimelineItem(OrderStatus.CONFIRMED, laterTs));
+            items.add(new TimelineItem(OrderStatus.PROCESSING, laterTs));
+            items.add(new TimelineItem(OrderStatus.FULFILLMENT, laterTs));
+            items.add(new TimelineItem(OrderStatus.PACKED, laterTs));
             items.add(new TimelineItem(OrderStatus.SHIPPED, laterTs));
+            items.add(new TimelineItem(OrderStatus.OUT_FOR_DELIVERY, laterTs));
             items.add(new TimelineItem(OrderStatus.DELIVERED, laterTs));
             items.add(new TimelineItem(OrderStatus.RETURNED, laterTs));
             return items;
@@ -502,8 +584,12 @@ public class OrderServiceImpl implements OrderService {
         int rank = switch (current) {
             case PENDING -> 0;
             case CONFIRMED -> 1;
-            case SHIPPED -> 2;
-            case DELIVERED -> 3;
+            case PROCESSING -> 2;
+            case FULFILLMENT -> 3;
+            case PACKED -> 4;
+            case SHIPPED -> 5;
+            case OUT_FOR_DELIVERY -> 6;
+            case DELIVERED -> 7;
             case CANCELLED, RETURNED ->
                     throw new IllegalStateException("timeline branch should have returned earlier");
         };
@@ -512,9 +598,21 @@ public class OrderServiceImpl implements OrderService {
             items.add(new TimelineItem(OrderStatus.CONFIRMED, laterTs));
         }
         if (rank >= 2) {
-            items.add(new TimelineItem(OrderStatus.SHIPPED, laterTs));
+            items.add(new TimelineItem(OrderStatus.PROCESSING, laterTs));
         }
         if (rank >= 3) {
+            items.add(new TimelineItem(OrderStatus.FULFILLMENT, laterTs));
+        }
+        if (rank >= 4) {
+            items.add(new TimelineItem(OrderStatus.PACKED, laterTs));
+        }
+        if (rank >= 5) {
+            items.add(new TimelineItem(OrderStatus.SHIPPED, laterTs));
+        }
+        if (rank >= 6) {
+            items.add(new TimelineItem(OrderStatus.OUT_FOR_DELIVERY, laterTs));
+        }
+        if (rank >= 7) {
             items.add(new TimelineItem(OrderStatus.DELIVERED, laterTs));
         }
 
@@ -554,10 +652,14 @@ public class OrderServiceImpl implements OrderService {
         if (!order.getUser().getId().equals(user.getId())) {
             throw new BadRequestException("You are not authorized to cancel this order");
         }
-        if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
-            throw new BadRequestException("Only pending or placed orders can be cancelled");
+        if (order.getStatus() == OrderStatus.DELIVERED
+                || order.getStatus() == OrderStatus.CANCELLED
+                || order.getStatus() == OrderStatus.RETURNED) {
+            throw new BadRequestException("Only active orders can be cancelled");
         }
-        restoreStock(order);
+        if (shouldRestoreStockOnCancel(order.getStatus())) {
+            restoreStock(order);
+        }
         order.setStatus(OrderStatus.CANCELLED);
         order.setUpdatedAt(LocalDateTime.now());
         orderRepository.save(order);
@@ -582,7 +684,7 @@ public class OrderServiceImpl implements OrderService {
 
     private OrderResponse cancelOrderInternal(Order order) {
         validateCancellation(order);
-        if (order.getStatus() == OrderStatus.PENDING || order.getStatus() == OrderStatus.CONFIRMED) {
+        if (shouldRestoreStockOnCancel(order.getStatus())) {
             restoreStock(order);
         }
         order.setStatus(OrderStatus.CANCELLED);
@@ -627,10 +729,44 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    private OrderStatus parseIncomingStatus(String input) {
+        if (input == null) {
+            throw new BadRequestException("Invalid order status: null");
+        }
+
+        String normalized = input.trim()
+                .toUpperCase(Locale.ROOT)
+                .replace(' ', '_')
+                .replace('-', '_');
+        try {
+            OrderStatus parsed = OrderStatus.valueOf(normalized);
+            log.info("Parsed incoming order status '{}' as '{}'", input, parsed);
+            return parsed;
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Invalid order status: " + input);
+        }
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private boolean shouldRestoreStockOnCancel(OrderStatus currentStatus) {
+        return currentStatus == OrderStatus.PENDING
+                || currentStatus == OrderStatus.CONFIRMED
+                || currentStatus == OrderStatus.PROCESSING
+                || currentStatus == OrderStatus.FULFILLMENT
+                || currentStatus == OrderStatus.PACKED;
+    }
+
     private static final Map<OrderStatus, Set<OrderStatus>> VALID_TRANSITIONS = Map.of(
             OrderStatus.PENDING, Set.of(OrderStatus.CONFIRMED, OrderStatus.CANCELLED),
-            OrderStatus.CONFIRMED, Set.of(OrderStatus.SHIPPED, OrderStatus.CANCELLED),
-            OrderStatus.SHIPPED, Set.of(OrderStatus.DELIVERED, OrderStatus.CANCELLED),
+            OrderStatus.CONFIRMED, Set.of(OrderStatus.PROCESSING, OrderStatus.CANCELLED),
+            OrderStatus.PROCESSING, Set.of(OrderStatus.FULFILLMENT, OrderStatus.CANCELLED),
+            OrderStatus.FULFILLMENT, Set.of(OrderStatus.PACKED, OrderStatus.CANCELLED),
+            OrderStatus.PACKED, Set.of(OrderStatus.SHIPPED, OrderStatus.CANCELLED),
+            OrderStatus.SHIPPED, Set.of(OrderStatus.OUT_FOR_DELIVERY, OrderStatus.CANCELLED),
+            OrderStatus.OUT_FOR_DELIVERY, Set.of(OrderStatus.DELIVERED, OrderStatus.CANCELLED),
             OrderStatus.DELIVERED, Set.of(OrderStatus.RETURNED),
             OrderStatus.CANCELLED, Set.of(),
             OrderStatus.RETURNED, Set.of()

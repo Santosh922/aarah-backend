@@ -35,6 +35,12 @@ public class Category {
     @Column(length = 1000)
     private String description;
 
+    @Column(name = "image")
+    private String image;
+
+    @Column(name = "banner_image")
+    private String bannerImage;
+
     /**
      * Parent category reference
      */
@@ -123,6 +129,22 @@ public class Category {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getImage() {
+        return image;
+    }
+
+    public void setImage(String image) {
+        this.image = image;
+    }
+
+    public String getBannerImage() {
+        return bannerImage;
+    }
+
+    public void setBannerImage(String bannerImage) {
+        this.bannerImage = bannerImage;
     }
 
     public Category getParent() {
