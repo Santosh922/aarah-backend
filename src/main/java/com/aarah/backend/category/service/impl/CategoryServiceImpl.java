@@ -9,10 +9,13 @@ import com.aarah.backend.category.repository.CategoryRepository;
 import com.aarah.backend.category.service.CategoryService;
 import com.aarah.backend.exception.DuplicateResourceException;
 import com.aarah.backend.exception.ResourceNotFoundException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.aarah.backend.product.repository.ProductRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class CategoryServiceImpl implements CategoryService {
@@ -140,16 +143,82 @@ public class CategoryServiceImpl implements CategoryService {
         }
         if (request.getIsActive() != null) {
             category.setIsActive(request.getIsActive());
+        } else if (request.getStatus() != null) {
+            Boolean normalizedStatus = normalizeStatus(request.getStatus());
+            if (normalizedStatus != null) {
+                category.setIsActive(normalizedStatus);
+            }
         }
         if (request.getImage() != null) {
-            category.setImage(request.getImage());
+            String image = normalizeMediaField(request.getImage());
+            if (image != null) {
+                category.setImage(image);
+            }
         }
         if (request.getBannerImage() != null) {
-            category.setBannerImage(request.getBannerImage());
+            String bannerImage = normalizeMediaField(request.getBannerImage());
+            if (bannerImage != null) {
+                category.setBannerImage(bannerImage);
+            }
         }
 
         Category saved = categoryRepository.save(category);
         long productCount = productRepository.countByCategoryId(saved.getId());
         return CategoryMapper.toResponse(saved, productCount);
+    }
+
+    private String normalizeMediaField(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String s) {
+            String normalized = s.trim();
+            return normalized.isEmpty() ? null : normalized;
+        }
+        if (value instanceof Map<?, ?> map) {
+            String url = mapValueToString(map.get("url"));
+            if (url != null) {
+                return url;
+            }
+            return mapValueToString(map.get("id"));
+        }
+        if (value instanceof JsonNode node) {
+            String url = jsonNodeText(node.get("url"));
+            if (url != null) {
+                return url;
+            }
+            return jsonNodeText(node.get("id"));
+        }
+        return null;
+    }
+
+    private String mapValueToString(Object value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = String.valueOf(value).trim();
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    private String jsonNodeText(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        String normalized = node.asText().trim();
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    private Boolean normalizeStatus(String status) {
+        if (status == null) {
+            return null;
+        }
+        String normalized = status.trim().toLowerCase(Locale.ROOT);
+        if ("active".equals(normalized)) {
+            return Boolean.TRUE;
+        }
+        if ("inactive".equals(normalized)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 }

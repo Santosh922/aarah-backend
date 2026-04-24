@@ -1,10 +1,12 @@
 package com.aarah.backend.category.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotNull;
 
 /**
  * Partial update for {@code PATCH /api/admin/categories}.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class CategoryPatchRequest {
 
     @NotNull
@@ -13,8 +15,10 @@ public class CategoryPatchRequest {
     private String description;
     private Long parentId;
     private Boolean isActive;
-    private String image;
-    private String bannerImage;
+    private Object image;
+    private Object bannerImage;
+    private String status;
+    private Object seo;
 
     public Long getId() {
         return id;
@@ -56,19 +60,35 @@ public class CategoryPatchRequest {
         isActive = active;
     }
 
-    public String getImage() {
+    public Object getImage() {
         return image;
     }
 
-    public void setImage(String image) {
+    public void setImage(Object image) {
         this.image = image;
     }
 
-    public String getBannerImage() {
+    public Object getBannerImage() {
         return bannerImage;
     }
 
-    public void setBannerImage(String bannerImage) {
+    public void setBannerImage(Object bannerImage) {
         this.bannerImage = bannerImage;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public Object getSeo() {
+        return seo;
+    }
+
+    public void setSeo(Object seo) {
+        this.seo = seo;
     }
 }
